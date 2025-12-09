@@ -1,0 +1,411 @@
+import {
+  WAVE_MIN_VALID,
+  WAVE_MAX_VALID,
+  OFFSHORE_MIN_DIRECTION,
+  OFFSHORE_MAX_DIRECTION,
+  ONSHORE_MIN_DIRECTION,
+  ONSHORE_MAX_DIRECTION,
+  WEIGHT_WAVES,
+  WEIGHT_WIND,
+  WEIGHT_SUN,
+  WEIGHT_COEF,
+  MIN_SESSION_DURATION,
+  SESSION_TYPES,
+} from './config';
+import type { WaveData, WindData, WeatherData, SunTimes, TideEvent } from './data-fetcher';
+
+// Types
+export interface Session {
+  start: Date;
+  end: Date;
+  type: string;
+  date: string;
+  startStr: string;
+  endStr: string;
+}
+
+export interface SessionScore {
+  globalScore: number;
+  waveAvg: number;
+  waveComment: string;
+  windAvg: number;
+  windComment: string;
+  sunComment: string;
+  sessionType: string;
+  startStr: string;
+  endStr: string;
+}
+
+export interface DayScores {
+  date: string;
+  dateFormatted: string;
+  sessions: SessionScore[];
+}
+
+// Formater l'heure en "HHhMM"
+function formatTime(date: Date): string {
+  const hours = date.getHours().toString().padStart(2, '0');
+  const minutes = date.getMinutes().toString().padStart(2, '0');
+  return `${hours}h${minutes}`;
+}
+
+// Générer les sessions à partir des événements de marée
+export function generateSessions(tideEvents: TideEvent[], sunTimes: SunTimes): Session[] {
+  const sessions: Session[] = [];
+
+  tideEvents.forEach((event, i) => {
+    if (event.type === 'low') {
+      const lowTime = event.time;
+
+      // Trouver la prochaine marée haute
+      let nextHigh: TideEvent | null = null;
+      for (let j = i + 1; j < tideEvents.length; j++) {
+        if (tideEvents[j].type === 'high') {
+          nextHigh = tideEvents[j];
+          break;
+        }
+      }
+
+      if (nextHigh) {
+        // Session montante : low -> low + 4h
+        const montanteEnd = new Date(lowTime.getTime() + 4 * 60 * 60 * 1000);
+        sessions.push({
+          start: lowTime,
+          end: montanteEnd,
+          type: SESSION_TYPES.RISING,
+          date: event.date,
+          startStr: formatTime(lowTime),
+          endStr: formatTime(montanteEnd),
+        });
+
+        // Session marée haute : low + 4h -> high + 2h
+        const highEnd = new Date(nextHigh.time.getTime() + 2 * 60 * 60 * 1000);
+        sessions.push({
+          start: montanteEnd,
+          end: highEnd,
+          type: SESSION_TYPES.HIGH,
+          date: event.date,
+          startStr: formatTime(montanteEnd),
+          endStr: formatTime(highEnd),
+        });
+      }
+    } else if (event.type === 'high') {
+      const highTime = event.time;
+
+      // Trouver la prochaine marée basse
+      let nextLow: TideEvent | null = null;
+      for (let j = i + 1; j < tideEvents.length; j++) {
+        if (tideEvents[j].type === 'low') {
+          nextLow = tideEvents[j];
+          break;
+        }
+      }
+
+      if (nextLow) {
+        // Session descendante : high + 2h -> next low
+        const descendanteStart = new Date(highTime.getTime() + 2 * 60 * 60 * 1000);
+        sessions.push({
+          start: descendanteStart,
+          end: nextLow.time,
+          type: SESSION_TYPES.FALLING,
+          date: event.date,
+          startStr: formatTime(descendanteStart),
+          endStr: formatTime(nextLow.time),
+        });
+      }
+    }
+  });
+
+  // Filtrer par heures de jour
+  return filterSessionsDaylight(sessions, sunTimes);
+}
+
+// Filtrer les sessions pour ne garder que celles en journée
+function filterSessionsDaylight(sessions: Session[], sunTimes: SunTimes): Session[] {
+  const filtered: Session[] = [];
+
+  sessions.forEach((session) => {
+    const dateStr = session.date;
+    const sun = sunTimes[dateStr];
+
+    if (!sun) return;
+
+    const sunrise = sun.sunrise;
+    const sunset = sun.sunset;
+
+    // Ajuster aux heures de jour
+    let start = session.start > sunrise ? session.start : sunrise;
+    let end = session.end < sunset ? session.end : sunset;
+
+    // Vérifier que la session est valide
+    if (start >= sunset || end <= sunrise) return;
+
+    const durationMinutes = (end.getTime() - start.getTime()) / (1000 * 60);
+    if (durationMinutes < MIN_SESSION_DURATION) return;
+
+    filtered.push({
+      ...session,
+      start,
+      end,
+      startStr: formatTime(start),
+      endStr: formatTime(end),
+    });
+  });
+
+  return filtered;
+}
+
+// Calculer le score des vagues
+export function calculateWaveScore(height: number): { score: number; comment: string } {
+  if (height < WAVE_MIN_VALID) {
+    return { score: 0, comment: 'Trop petit' };
+  }
+  if (height > WAVE_MAX_VALID) {
+    return { score: 0, comment: 'Trop gros' };
+  }
+
+  let comment: string;
+  if (height < 1.0) comment = 'Petites vagues';
+  else if (height < 1.5) comment = 'Moyennes vagues';
+  else if (height < 2.0) comment = 'Grosses vagues';
+  else comment = 'Très grosses vagues';
+
+  return { score: 10, comment };
+}
+
+// Calculer le score du vent
+export function calculateWindScore(
+  speed: number,
+  direction: number
+): { score: number; comment: string } {
+  // Vent très faible = toujours bon
+  if (speed < 5) {
+    return { score: 10, comment: 'Calme' };
+  }
+
+  let score: number;
+  let dirComment: string;
+
+  // Offshore (Est)
+  if (direction >= OFFSHORE_MIN_DIRECTION && direction <= OFFSHORE_MAX_DIRECTION) {
+    dirComment = 'Offshore';
+    if (speed <= 20) score = 10;
+    else if (speed <= 30) score = 6;
+    else score = 3;
+  }
+  // Onshore (Ouest)
+  else if (direction >= ONSHORE_MIN_DIRECTION && direction <= ONSHORE_MAX_DIRECTION) {
+    dirComment = 'Onshore';
+    if (speed <= 10) score = 5;
+    else if (speed <= 15) score = 3;
+    else score = 0;
+  }
+  // Nord ou Sud
+  else {
+    dirComment = direction < 180 ? 'Nord' : 'Sud';
+    if (speed <= 10) score = 8;
+    else if (speed <= 15) score = 5;
+    else if (speed <= 20) score = 3;
+    else score = 0;
+  }
+
+  const comment = `${dirComment} ${Math.round(speed)}km/h`;
+  return { score, comment };
+}
+
+// Calculer le score météo
+export function calculateSunScore(condition: string): { score: number; comment: string } {
+  switch (condition) {
+    case 'sunny':
+      return { score: 10, comment: 'Gros soleil attendu' };
+    case 'partly_cloudy':
+      return { score: 8, comment: 'Éclaircies' };
+    case 'cloudy':
+      return { score: 6, comment: 'Temps couvert' };
+    case 'rainy':
+      return { score: 3, comment: 'Pluie prévue' };
+    case 'stormy':
+      return { score: 1, comment: 'Orage prévu' };
+    default:
+      return { score: 5, comment: 'Temps variable' };
+  }
+}
+
+// Calculer le score du coefficient de marée
+export function calculateCoefScore(coef: number): { score: number; comment: string } {
+  if (coef < 70) {
+    return { score: 10, comment: 'Petit coefficient' };
+  }
+  if (coef < 90) {
+    return { score: 7, comment: 'Coefficient moyen' };
+  }
+  return { score: 5, comment: 'Gros coefficient' };
+}
+
+// Pénalité marée haute selon taille des vagues
+export function getHighTidePenalty(waveHeight: number): number {
+  if (waveHeight < 1.0) return -4;
+  if (waveHeight < 1.5) return -3;
+  if (waveHeight < 2.0) return -2;
+  return -1;
+}
+
+// Estimer le coefficient de marée depuis la hauteur
+export function estimateTideCoefficient(height: number): number {
+  const coef = Math.round(20 + (height - 2) * 28.5);
+  return Math.max(20, Math.min(120, coef));
+}
+
+// Obtenir les données moyennes pour une session
+function getSessionAverages(
+  session: Session,
+  waveData: WaveData,
+  windData: WindData
+): { waveAvg: number; windAvg: number; windDir: number } {
+  const dayKey = `day_${getDayOffset(session.date)}`;
+  const waves = waveData[dayKey];
+  const wind = windData[dayKey];
+
+  if (!waves || !wind) {
+    return { waveAvg: 0, windAvg: 0, windDir: 0 };
+  }
+
+  // Filtrer les données pour la période de la session
+  const startHour = session.start.getHours();
+  const endHour = session.end.getHours();
+
+  let waveSum = 0,
+    waveCount = 0;
+  let windSum = 0,
+    windDirSum = 0,
+    windCount = 0;
+
+  waves.times.forEach((timeStr, idx) => {
+    const hour = new Date(timeStr).getHours();
+    if (hour >= startHour && hour <= endHour) {
+      waveSum += waves.heights[idx] || 0;
+      waveCount++;
+    }
+  });
+
+  wind.times.forEach((timeStr, idx) => {
+    const hour = new Date(timeStr).getHours();
+    if (hour >= startHour && hour <= endHour) {
+      windSum += wind.speeds[idx] || 0;
+      windDirSum += wind.directions[idx] || 0;
+      windCount++;
+    }
+  });
+
+  return {
+    waveAvg: waveCount > 0 ? Math.round((waveSum / waveCount) * 100) / 100 : waves.avg,
+    windAvg: windCount > 0 ? Math.round((windSum / windCount) * 10) / 10 : wind.avg,
+    windDir: windCount > 0 ? Math.round(windDirSum / windCount) : wind.avgDirection,
+  };
+}
+
+// Calculer l'offset du jour
+function getDayOffset(dateStr: string): number {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const target = new Date(dateStr);
+  target.setHours(0, 0, 0, 0);
+  return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+// Calculer le score global d'une session
+export function calculateSessionScore(
+  session: Session,
+  waveData: WaveData,
+  windData: WindData,
+  weatherData: WeatherData,
+  tideCoef: number = 70
+): SessionScore {
+  const { waveAvg, windAvg, windDir } = getSessionAverages(session, waveData, windData);
+  const dayKey = `day_${getDayOffset(session.date)}`;
+  const weather = weatherData[dayKey];
+
+  const waveResult = calculateWaveScore(waveAvg);
+  const windResult = calculateWindScore(windAvg, windDir);
+  const sunResult = calculateSunScore(weather?.condition || 'cloudy');
+  const coefResult = calculateCoefScore(tideCoef);
+
+  // Score pondéré
+  let globalScore =
+    waveResult.score * WEIGHT_WAVES +
+    windResult.score * WEIGHT_WIND +
+    sunResult.score * WEIGHT_SUN +
+    coefResult.score * WEIGHT_COEF;
+
+  // Pénalité marée haute
+  if (session.type === SESSION_TYPES.HIGH) {
+    globalScore += getHighTidePenalty(waveAvg);
+  }
+
+  // Borner le score
+  globalScore = Math.max(0, Math.min(10, globalScore));
+  globalScore = Math.round(globalScore * 10) / 10;
+
+  return {
+    globalScore,
+    waveAvg,
+    waveComment: waveResult.comment,
+    windAvg,
+    windComment: windResult.comment,
+    sunComment: sunResult.comment,
+    sessionType: session.type,
+    startStr: session.startStr,
+    endStr: session.endStr,
+  };
+}
+
+// Calculer les scores de toutes les sessions
+export function calculateAllSessionScores(
+  sessions: Session[],
+  waveData: WaveData,
+  windData: WindData,
+  weatherData: WeatherData,
+  tideEvents: TideEvent[]
+): Record<string, DayScores> {
+  const result: Record<string, DayScores> = {};
+
+  // Estimer le coefficient moyen par jour
+  const coefByDay: Record<string, number> = {};
+  tideEvents.forEach((event) => {
+    if (event.type === 'high') {
+      const coef = estimateTideCoefficient(event.height);
+      if (!coefByDay[event.date] || coef > coefByDay[event.date]) {
+        coefByDay[event.date] = coef;
+      }
+    }
+  });
+
+  sessions.forEach((session) => {
+    const dateStr = session.date;
+    const dayKey = `day_${getDayOffset(dateStr)}`;
+    const tideCoef = coefByDay[dateStr] || 70;
+
+    const score = calculateSessionScore(session, waveData, windData, weatherData, tideCoef);
+
+    if (!result[dateStr]) {
+      const waveDay = waveData[dayKey];
+      result[dateStr] = {
+        date: dateStr,
+        dateFormatted: waveDay?.dateFormatted || dateStr,
+        sessions: [],
+      };
+    }
+
+    result[dateStr].sessions.push(score);
+  });
+
+  return result;
+}
+
+// Trouver la meilleure session d'un jour
+export function getBestSession(sessions: SessionScore[]): SessionScore | null {
+  if (sessions.length === 0) return null;
+  return sessions.reduce((best, current) =>
+    current.globalScore > best.globalScore ? current : best
+  );
+}

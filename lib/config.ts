@@ -1,0 +1,80 @@
+// Configuration pour l'application surf Capbreton
+
+// Localisation
+export const LATITUDE = 43.6333;
+export const LONGITUDE = -1.4333;
+export const TIMEZONE = 'Europe/Paris';
+
+// Seuils alertes tempête
+export const TIDE_COEFFICIENT_THRESHOLD = 90;
+export const WAVE_HEIGHT_THRESHOLD = 3.0;
+export const WIND_SPEED_THRESHOLD = 30.0;
+
+// Plage de vagues valides pour le scoring
+export const WAVE_MIN_VALID = 0.4;
+export const WAVE_MAX_VALID = 2.7;
+
+// Direction vent offshore (Est)
+export const OFFSHORE_MIN_DIRECTION = 45;
+export const OFFSHORE_MAX_DIRECTION = 135;
+
+// Direction vent onshore (Ouest)
+export const ONSHORE_MIN_DIRECTION = 225;
+export const ONSHORE_MAX_DIRECTION = 315;
+
+// Pondération du score global
+export const WEIGHT_WAVES = 0.40;
+export const WEIGHT_WIND = 0.40;
+export const WEIGHT_SUN = 0.10;
+export const WEIGHT_COEF = 0.10;
+
+// Durée minimum d'une session (minutes)
+export const MIN_SESSION_DURATION = 60;
+
+// URLs des APIs
+export const OPEN_METEO_MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
+export const OPEN_METEO_WEATHER_URL = 'https://api.open-meteo.com/v1/forecast';
+export const MAREE_INFO_URL = 'https://maree.info/82';
+
+// Préférences par défaut
+export const DEFAULT_PREFERENCES = {
+  notificationsEnabled: true,
+  minScore: 5,
+  preferredSessions: ['montante', 'marée haute', 'descendante'],
+  minWaveHeight: 0.4,
+  maxWindSpeed: 30,
+};
+
+// Types de sessions
+export const SESSION_TYPES = {
+  RISING: 'montante',
+  HIGH: 'marée haute',
+  FALLING: 'descendante',
+} as const;
+
+// Jours de la semaine en français
+export const DAYS_FR = [
+  'Dimanche',
+  'Lundi',
+  'Mardi',
+  'Mercredi',
+  'Jeudi',
+  'Vendredi',
+  'Samedi',
+];
+
+// Mois en français
+export const MONTHS_FR = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
