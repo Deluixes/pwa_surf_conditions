@@ -15,7 +15,7 @@ Application web progressive (PWA) affichant les prévisions de surf pour Capbret
 - **Framework:** Next.js 14 (App Router)
 - **UI:** React 18 + Tailwind CSS
 - **Langage:** TypeScript
-- **Base de données:** Vercel KV (Redis)
+- **Base de données:** Upstash Redis
 - **Notifications:** Web Push API
 
 ## Installation locale
@@ -52,11 +52,9 @@ VAPID_SUBJECT=mailto:votre@email.com
 # Secret pour protéger le cron endpoint
 CRON_SECRET=<chaîne_aléatoire_sécurisée>
 
-# Vercel KV (auto-configuré par Vercel)
-KV_URL=
-KV_REST_API_URL=
-KV_REST_API_TOKEN=
-KV_REST_API_READ_ONLY_TOKEN=
+# Upstash Redis (créer sur https://upstash.com)
+UPSTASH_REDIS_REST_URL=<votre_url_upstash>
+UPSTASH_REDIS_REST_TOKEN=<votre_token_upstash>
 ```
 
 ### Générer les clés VAPID
@@ -64,6 +62,13 @@ KV_REST_API_READ_ONLY_TOKEN=
 ```bash
 npx web-push generate-vapid-keys
 ```
+
+### Configurer Upstash Redis
+
+1. Créer un compte sur [upstash.com](https://upstash.com)
+2. Créer une nouvelle base de données Redis
+3. Choisir la région `eu-west-1` (Europe)
+4. Copier `UPSTASH_REDIS_REST_URL` et `UPSTASH_REDIS_REST_TOKEN`
 
 ## Déploiement sur Vercel
 
@@ -83,8 +88,9 @@ npm run build
    - `VAPID_PRIVATE_KEY`
    - `VAPID_SUBJECT`
    - `CRON_SECRET`
-4. Ajouter Vercel KV Storage (les variables KV seront auto-ajoutées)
-5. Déployer
+   - `UPSTASH_REDIS_REST_URL`
+   - `UPSTASH_REDIS_REST_TOKEN`
+4. Déployer
 
 ### 3. Vérifier le cron job
 
@@ -105,6 +111,7 @@ Il envoie les notifications push aux utilisateurs abonnés.
 - **Open-Meteo Marine API** - Données de houle (gratuit)
 - **Open-Meteo Weather API** - Météo et vent (gratuit)
 - **maree.info** - Horaires des marées (scraping)
+- **Upstash Redis** - Stockage des subscriptions push (gratuit)
 
 ## Structure du projet
 
@@ -116,7 +123,7 @@ Il envoie les notifications push aux utilisateurs abonnés.
 │   └── page.tsx       # Page d'accueil
 ├── components/        # Composants React
 ├── hooks/             # Hooks personnalisés
-├── lib/               # Utilitaires (scoring, data-fetcher, etc.)
+├── lib/               # Utilitaires (scoring, data-fetcher, redis, etc.)
 ├── public/
 │   ├── icons/         # Icônes PWA
 │   ├── manifest.json  # Manifest PWA

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { redis, isRedisConfigured } from '@/lib/redis';
 import { getAllForecastData } from '@/lib/data-fetcher';
 import {
   generateSessions,
@@ -22,9 +22,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Non autorisé' }, { status: 401 });
   }
 
-  try {
-    console.log('Cron: Début envoi notifications...');
+  if (!isRedisConfigured()) {
+    return NextResponse.json(
+      { error: 'Service de stockage non configuré' },
+      { status: 503 }
+    );
+  }
 
+  try {
     // Récupérer les prévisions
     const { waveData, windData, weatherData, sunTimes, tideEvents } =
       await getAllForecastData(4);
@@ -49,8 +54,7 @@ export async function GET(request: NextRequest) {
     const notification = formatSurfNotification(bestTomorrow);
 
     // Récupérer toutes les subscriptions
-    const subscriptionKeys = await kv.smembers('push:subscriptions');
-    console.log(`Cron: ${subscriptionKeys.length} subscriptions trouvées`);
+    const subscriptionKeys = await redis.smembers('push:subscriptions');
 
     let success = 0;
     let failed = 0;
@@ -58,32 +62,31 @@ export async function GET(request: NextRequest) {
 
     // Envoyer à chaque subscription
     for (const key of subscriptionKeys) {
-      const subscription = await kv.get<PushSubscription>(key as string);
+      const subscription = await redis.get<PushSubscription>(key as string);
 
       if (!subscription) {
         expiredKeys.push(key as string);
         continue;
       }
 
-      const sent = await sendPushNotification(subscription, notification);
-      if (sent) {
+      const result = await sendPushNotification(subscription, notification);
+      if (result.success) {
         success++;
       } else {
         failed++;
-        expiredKeys.push(key as string);
+        if (result.expired) {
+          expiredKeys.push(key as string);
+        }
       }
     }
 
     // Nettoyer les subscriptions expirées
     if (expiredKeys.length > 0) {
       for (const key of expiredKeys) {
-        await kv.del(key);
-        await kv.srem('push:subscriptions', key);
+        await redis.del(key);
+        await redis.srem('push:subscriptions', key);
       }
-      console.log(`Cron: ${expiredKeys.length} subscriptions expirées supprimées`);
     }
-
-    console.log(`Cron: Terminé - ${success} succès, ${failed} échecs`);
 
     return NextResponse.json({
       success: true,
@@ -100,8 +103,7 @@ export async function GET(request: NextRequest) {
           }
         : null,
     });
-  } catch (error) {
-    console.error('Cron: Erreur', error);
+  } catch {
     return NextResponse.json(
       { error: 'Erreur lors de l\'envoi des notifications' },
       { status: 500 }
