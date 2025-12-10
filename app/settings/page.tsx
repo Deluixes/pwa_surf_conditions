@@ -239,6 +239,152 @@ export default function SettingsPage() {
           </div>
         </section>
 
+        {/* Coefficients de scoring */}
+        <section className="bg-white/5 rounded-xl p-4">
+          <h2 className="text-white font-semibold mb-4 flex items-center gap-2">
+            <span>⚖️</span> Coefficients de scoring
+          </h2>
+          <p className="text-white/50 text-sm mb-4">
+            Personnalisez l&apos;importance de chaque critère dans le calcul du score.
+          </p>
+
+          <div className="space-y-4">
+            {/* Vagues */}
+            <div>
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-white/80">🌊 Vagues</span>
+                <span className="text-white font-medium">{preferences.weights.waves}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={preferences.weights.waves}
+                onChange={(e) =>
+                  setPreferences({
+                    weights: { ...preferences.weights, waves: parseInt(e.target.value) },
+                  })
+                }
+                className="w-full accent-surf-500"
+              />
+            </div>
+
+            {/* Période */}
+            <div>
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-white/80">📊 Période</span>
+                <span className="text-white font-medium">{preferences.weights.period}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={preferences.weights.period}
+                onChange={(e) =>
+                  setPreferences({
+                    weights: { ...preferences.weights, period: parseInt(e.target.value) },
+                  })
+                }
+                className="w-full accent-surf-500"
+              />
+            </div>
+
+            {/* Vent */}
+            <div>
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-white/80">💨 Vent</span>
+                <span className="text-white font-medium">{preferences.weights.wind}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={preferences.weights.wind}
+                onChange={(e) =>
+                  setPreferences({
+                    weights: { ...preferences.weights, wind: parseInt(e.target.value) },
+                  })
+                }
+                className="w-full accent-surf-500"
+              />
+            </div>
+
+            {/* Météo */}
+            <div>
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-white/80">☀️ Météo</span>
+                <span className="text-white font-medium">{preferences.weights.sun}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={preferences.weights.sun}
+                onChange={(e) =>
+                  setPreferences({
+                    weights: { ...preferences.weights, sun: parseInt(e.target.value) },
+                  })
+                }
+                className="w-full accent-surf-500"
+              />
+            </div>
+
+            {/* Coefficient marée */}
+            <div>
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-white/80">🌙 Coef. marée</span>
+                <span className="text-white font-medium">{preferences.weights.coef}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={preferences.weights.coef}
+                onChange={(e) =>
+                  setPreferences({
+                    weights: { ...preferences.weights, coef: parseInt(e.target.value) },
+                  })
+                }
+                className="w-full accent-surf-500"
+              />
+            </div>
+
+            {/* Total */}
+            <div className="pt-2 border-t border-white/10">
+              <div className="flex justify-between items-center">
+                <span className="text-white/60">Total</span>
+                <span
+                  className={`font-medium ${
+                    preferences.weights.waves +
+                      preferences.weights.period +
+                      preferences.weights.wind +
+                      preferences.weights.sun +
+                      preferences.weights.coef ===
+                    100
+                      ? 'text-green-400'
+                      : 'text-yellow-400'
+                  }`}
+                >
+                  {preferences.weights.waves +
+                    preferences.weights.period +
+                    preferences.weights.wind +
+                    preferences.weights.sun +
+                    preferences.weights.coef}
+                  %
+                </span>
+              </div>
+              <p className="text-white/40 text-xs mt-1">
+                Le total sera normalisé à 100% automatiquement.
+              </p>
+            </div>
+          </div>
+        </section>
+
         {/* Réinitialiser */}
         <button
           onClick={resetPreferences}

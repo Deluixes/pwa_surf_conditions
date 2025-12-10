@@ -5,14 +5,12 @@ import {
   OFFSHORE_MAX_DIRECTION,
   ONSHORE_MIN_DIRECTION,
   ONSHORE_MAX_DIRECTION,
-  WEIGHT_WAVES,
-  WEIGHT_WIND,
-  WEIGHT_SUN,
-  WEIGHT_COEF,
+  DEFAULT_WEIGHTS,
   MIN_SESSION_DURATION,
   SESSION_TYPES,
 } from './config';
 import type { WaveData, WindData, WeatherData, SunTimes, TideEvent } from './data-fetcher';
+import type { ScoringWeights } from '@/hooks/usePreferences';
 
 // Types
 export interface Session {
@@ -28,6 +26,8 @@ export interface SessionScore {
   globalScore: number;
   waveAvg: number;
   waveComment: string;
+  periodAvg: number;
+  periodComment: string;
   windAvg: number;
   windComment: string;
   sunComment: string;
@@ -242,6 +242,17 @@ export function calculateCoefScore(coef: number): { score: number; comment: stri
   return { score: 5, comment: 'Gros coefficient' };
 }
 
+// Calculer le score de la période des vagues
+export function calculatePeriodScore(period: number): { score: number; comment: string } {
+  if (period < 4) {
+    return { score: 0, comment: 'Période trop courte' };
+  }
+  if (period <= 7) {
+    return { score: 5, comment: `${period}s - Période moyenne` };
+  }
+  return { score: 10, comment: `${period}s - Longue période` };
+}
+
 // Pénalité marée haute selon taille des vagues
 export function getHighTidePenalty(waveHeight: number): number {
   if (waveHeight < 1.0) return -4;
@@ -261,13 +272,13 @@ function getSessionAverages(
   session: Session,
   waveData: WaveData,
   windData: WindData
-): { waveAvg: number; windAvg: number; windDir: number } {
+): { waveAvg: number; periodAvg: number; windAvg: number; windDir: number } {
   const dayKey = `day_${getDayOffset(session.date)}`;
   const waves = waveData[dayKey];
   const wind = windData[dayKey];
 
   if (!waves || !wind) {
-    return { waveAvg: 0, windAvg: 0, windDir: 0 };
+    return { waveAvg: 0, periodAvg: 0, windAvg: 0, windDir: 0 };
   }
 
   // Filtrer les données pour la période de la session
@@ -275,6 +286,7 @@ function getSessionAverages(
   const endHour = session.end.getHours();
 
   let waveSum = 0,
+    periodSum = 0,
     waveCount = 0;
   let windSum = 0,
     windDirSum = 0,
@@ -284,6 +296,7 @@ function getSessionAverages(
     const hour = new Date(timeStr).getHours();
     if (hour >= startHour && hour <= endHour) {
       waveSum += waves.heights[idx] || 0;
+      periodSum += waves.periods[idx] || 0;
       waveCount++;
     }
   });
@@ -299,6 +312,7 @@ function getSessionAverages(
 
   return {
     waveAvg: waveCount > 0 ? Math.round((waveSum / waveCount) * 100) / 100 : waves.avg,
+    periodAvg: waveCount > 0 ? Math.round((periodSum / waveCount) * 10) / 10 : waves.periodAvg,
     windAvg: windCount > 0 ? Math.round((windSum / windCount) * 10) / 10 : wind.avg,
     windDir: windCount > 0 ? Math.round(windDirSum / windCount) : wind.avgDirection,
   };
@@ -319,23 +333,30 @@ export function calculateSessionScore(
   waveData: WaveData,
   windData: WindData,
   weatherData: WeatherData,
-  tideCoef: number = 70
+  tideCoef: number = 70,
+  weights: ScoringWeights = DEFAULT_WEIGHTS
 ): SessionScore {
-  const { waveAvg, windAvg, windDir } = getSessionAverages(session, waveData, windData);
+  const { waveAvg, periodAvg, windAvg, windDir } = getSessionAverages(session, waveData, windData);
   const dayKey = `day_${getDayOffset(session.date)}`;
   const weather = weatherData[dayKey];
 
   const waveResult = calculateWaveScore(waveAvg);
+  const periodResult = calculatePeriodScore(periodAvg);
   const windResult = calculateWindScore(windAvg, windDir);
   const sunResult = calculateSunScore(weather?.condition || 'cloudy');
   const coefResult = calculateCoefScore(tideCoef);
 
-  // Score pondéré
+  // Normaliser les poids (au cas où ils ne font pas 100)
+  const totalWeight = weights.waves + weights.period + weights.wind + weights.sun + weights.coef;
+  const normalize = totalWeight > 0 ? 100 / totalWeight : 1;
+
+  // Score pondéré avec poids normalisés
   let globalScore =
-    waveResult.score * WEIGHT_WAVES +
-    windResult.score * WEIGHT_WIND +
-    sunResult.score * WEIGHT_SUN +
-    coefResult.score * WEIGHT_COEF;
+    (waveResult.score * weights.waves * normalize +
+    periodResult.score * weights.period * normalize +
+    windResult.score * weights.wind * normalize +
+    sunResult.score * weights.sun * normalize +
+    coefResult.score * weights.coef * normalize) / 100 * 10;
 
   // Pénalité marée haute
   if (session.type === SESSION_TYPES.HIGH) {
@@ -350,6 +371,8 @@ export function calculateSessionScore(
     globalScore,
     waveAvg,
     waveComment: waveResult.comment,
+    periodAvg,
+    periodComment: periodResult.comment,
     windAvg,
     windComment: windResult.comment,
     sunComment: sunResult.comment,
@@ -365,7 +388,8 @@ export function calculateAllSessionScores(
   waveData: WaveData,
   windData: WindData,
   weatherData: WeatherData,
-  tideEvents: TideEvent[]
+  tideEvents: TideEvent[],
+  weights: ScoringWeights = DEFAULT_WEIGHTS
 ): Record<string, DayScores> {
   const result: Record<string, DayScores> = {};
 
@@ -385,7 +409,7 @@ export function calculateAllSessionScores(
     const dayKey = `day_${getDayOffset(dateStr)}`;
     const tideCoef = coefByDay[dateStr] || 70;
 
-    const score = calculateSessionScore(session, waveData, windData, weatherData, tideCoef);
+    const score = calculateSessionScore(session, waveData, windData, weatherData, tideCoef, weights);
 
     if (!result[dateStr]) {
       const waveDay = waveData[dayKey];

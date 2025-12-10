@@ -3,12 +3,21 @@
 import { useState, useEffect, useCallback } from 'react';
 import { DEFAULT_PREFERENCES } from '@/lib/config';
 
+export interface ScoringWeights {
+  waves: number;
+  period: number;
+  wind: number;
+  sun: number;
+  coef: number;
+}
+
 export interface Preferences {
   notificationsEnabled: boolean;
   minScore: number;
   preferredSessions: string[];
   minWaveHeight: number;
   maxWindSpeed: number;
+  weights: ScoringWeights;
 }
 
 const STORAGE_KEY = 'surf-preferences';

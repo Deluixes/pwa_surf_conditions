@@ -22,11 +22,14 @@ export const OFFSHORE_MAX_DIRECTION = 135;
 export const ONSHORE_MIN_DIRECTION = 225;
 export const ONSHORE_MAX_DIRECTION = 315;
 
-// Pondération du score global
-export const WEIGHT_WAVES = 0.40;
-export const WEIGHT_WIND = 0.40;
-export const WEIGHT_SUN = 0.10;
-export const WEIGHT_COEF = 0.10;
+// Pondération du score global (par défaut)
+export const DEFAULT_WEIGHTS = {
+  waves: 30,
+  period: 30,
+  wind: 30,
+  sun: 5,
+  coef: 5,
+};
 
 // Durée minimum d'une session (minutes)
 export const MIN_SESSION_DURATION = 60;
@@ -43,6 +46,7 @@ export const DEFAULT_PREFERENCES = {
   preferredSessions: ['montante', 'marée haute', 'descendante'],
   minWaveHeight: 0.4,
   maxWindSpeed: 30,
+  weights: DEFAULT_WEIGHTS,
 };
 
 // Types de sessions

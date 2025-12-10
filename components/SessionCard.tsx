@@ -7,11 +7,23 @@ interface SessionCardProps {
   session: SessionScore;
 }
 
+// Retourne l'emoji météo selon le commentaire
+function getWeatherEmoji(comment: string): string {
+  if (comment.includes('soleil')) return '☀️';
+  if (comment.includes('Éclaircies')) return '⛅';
+  if (comment.includes('couvert')) return '☁️';
+  if (comment.includes('Pluie')) return '🌧️';
+  if (comment.includes('Orage')) return '⛈️';
+  return '🌤️';
+}
+
 export default function SessionCard({ session }: SessionCardProps) {
   const {
     globalScore,
     waveAvg,
     waveComment,
+    periodAvg,
+    periodComment,
     windComment,
     sunComment,
     sessionType,
@@ -30,6 +42,9 @@ export default function SessionCard({ session }: SessionCardProps) {
     sessionType === 'montante' ? '📈' :
     sessionType === 'marée haute' ? '🌊' :
     '📉';
+
+  // Emoji météo dynamique
+  const weatherEmoji = getWeatherEmoji(sunComment);
 
   return (
     <div className={`rounded-xl p-4 border ${bgColor} backdrop-blur-sm`}>
@@ -58,6 +73,15 @@ export default function SessionCard({ session }: SessionCardProps) {
           </div>
         </div>
 
+        {/* Période */}
+        <div className="flex items-center gap-2">
+          <span className="text-xl">📊</span>
+          <div>
+            <div className="text-white font-medium">{periodAvg}s</div>
+            <div className="text-white/50 text-xs">{periodComment}</div>
+          </div>
+        </div>
+
         {/* Vent */}
         <div className="flex items-center gap-2">
           <span className="text-xl">💨</span>
@@ -67,8 +91,8 @@ export default function SessionCard({ session }: SessionCardProps) {
         </div>
 
         {/* Météo */}
-        <div className="flex items-center gap-2 col-span-2">
-          <span className="text-xl">☀️</span>
+        <div className="flex items-center gap-2">
+          <span className="text-xl">{weatherEmoji}</span>
           <div className="text-white/70 text-sm">{sunComment}</div>
         </div>
       </div>

@@ -42,20 +42,26 @@ export default function Home() {
     fetchData();
   };
 
-  // Trier les jours et exclure aujourd'hui
+  // Trier les jours et inclure aujourd'hui
   const sortedDays = data
     ? Object.values(data.scores)
         .filter((day) => {
           const today = new Date().toISOString().split('T')[0];
-          return day.date > today;
+          return day.date >= today;
         })
         .sort((a, b) => a.date.localeCompare(b.date))
-        .slice(0, 3)
+        .slice(0, 4)
     : [];
 
-  const getDayLabel = (index: number) => {
-    if (index === 0) return 'Demain';
-    if (index === 1) return 'J+2';
+  const getDayLabel = (index: number, dateStr: string) => {
+    const today = new Date().toISOString().split('T')[0];
+    if (dateStr === today) return "Aujourd'hui";
+
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    if (dateStr === tomorrow.toISOString().split('T')[0]) return 'Demain';
+
+    if (index === 2) return 'J+2';
     return 'J+3';
   };
 
@@ -159,7 +165,7 @@ export default function Home() {
         {!loading && !error && data && (
           <>
             {sortedDays.map((day, idx) => (
-              <DaySection key={day.date} day={day} label={getDayLabel(idx)} />
+              <DaySection key={day.date} day={day} label={getDayLabel(idx, day.date)} />
             ))}
 
             {sortedDays.length === 0 && (

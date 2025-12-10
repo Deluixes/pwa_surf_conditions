@@ -14,9 +14,11 @@ export interface WaveData {
     date: string;
     dateFormatted: string;
     heights: number[];
+    periods: number[];
     times: string[];
     max: number;
     avg: number;
+    periodAvg: number;
   };
 }
 
@@ -64,7 +66,7 @@ function formatDateFr(date: Date): string {
 
 // Récupérer les données de vagues
 export async function getWaveData(days: number = 4): Promise<WaveData> {
-  const url = `${OPEN_METEO_MARINE_URL}?latitude=${LATITUDE}&longitude=${LONGITUDE}&hourly=swell_wave_height&forecast_days=${days}&timezone=Europe/Paris`;
+  const url = `${OPEN_METEO_MARINE_URL}?latitude=${LATITUDE}&longitude=${LONGITUDE}&hourly=swell_wave_height,swell_wave_period&forecast_days=${days}&timezone=Europe/Paris`;
 
   const response = await fetch(url);
   if (!response.ok) {
@@ -74,6 +76,7 @@ export async function getWaveData(days: number = 4): Promise<WaveData> {
   const data = await response.json();
   const hourlyTimes: string[] = data.hourly?.time || [];
   const hourlyHeights: number[] = data.hourly?.swell_wave_height || [];
+  const hourlyPeriods: number[] = data.hourly?.swell_wave_period || [];
 
   const result: WaveData = {};
 
@@ -84,11 +87,13 @@ export async function getWaveData(days: number = 4): Promise<WaveData> {
     const dayKey = `day_${dayOffset}`;
 
     const dayHeights: number[] = [];
+    const dayPeriods: number[] = [];
     const dayTimes: string[] = [];
 
     hourlyTimes.forEach((timeStr, idx) => {
       if (timeStr.startsWith(dateStr)) {
         dayHeights.push(hourlyHeights[idx] || 0);
+        dayPeriods.push(hourlyPeriods[idx] || 0);
         dayTimes.push(timeStr);
       }
     });
@@ -97,10 +102,14 @@ export async function getWaveData(days: number = 4): Promise<WaveData> {
       date: dateStr,
       dateFormatted: formatDateFr(targetDate),
       heights: dayHeights,
+      periods: dayPeriods,
       times: dayTimes,
       max: dayHeights.length > 0 ? Math.max(...dayHeights) : 0,
       avg: dayHeights.length > 0
         ? Math.round((dayHeights.reduce((a, b) => a + b, 0) / dayHeights.length) * 100) / 100
+        : 0,
+      periodAvg: dayPeriods.length > 0
+        ? Math.round((dayPeriods.reduce((a, b) => a + b, 0) / dayPeriods.length) * 10) / 10
         : 0,
     };
   }
