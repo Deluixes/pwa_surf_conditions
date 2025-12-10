@@ -350,13 +350,13 @@ export function calculateSessionScore(
   const totalWeight = weights.waves + weights.period + weights.wind + weights.sun + weights.coef;
   const normalize = totalWeight > 0 ? 100 / totalWeight : 1;
 
-  // Score pondéré avec poids normalisés
+  // Score pondéré avec poids normalisés (scores sont déjà sur 10)
   let globalScore =
     (waveResult.score * weights.waves * normalize +
     periodResult.score * weights.period * normalize +
     windResult.score * weights.wind * normalize +
     sunResult.score * weights.sun * normalize +
-    coefResult.score * weights.coef * normalize) / 100 * 10;
+    coefResult.score * weights.coef * normalize) / 100;
 
   // Pénalité marée haute
   if (session.type === SESSION_TYPES.HIGH) {
