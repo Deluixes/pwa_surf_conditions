@@ -19,17 +19,18 @@ const SUN_RAYS = 'M16 3v4M16 25v4M3 16h4M25 16h4M6.8 6.8l2.8 2.8M22.4 22.4l2.8 2
 const CLOUD = 'M9 24h15a6 6 0 0 0 0-12 8 8 0 0 0-15 3 4.5 4.5 0 0 0 0 9z';
 const CLOUD_HIGH = 'M9 19h15a6 6 0 0 0 0-12 8 8 0 0 0-15 3 4.5 4.5 0 0 0 0 9z';
 
-export function WeatherIcon({ condition, className }: { condition: WeatherCondition; className?: string }) {
+// `size` : taille explicite (image de notification, où aucune classe CSS ne s'applique)
+export function WeatherIcon({ condition, className, size }: { condition: WeatherCondition; className?: string; size?: number }) {
   return (
-    <svg viewBox="0 0 32 32" className={className} role="img" aria-label={WEATHER_LABELS[condition]}>
+    <svg viewBox="0 0 32 32" width={size} height={size} className={className} role="img" aria-label={WEATHER_LABELS[condition]}>
       {condition === 'sunny' && (
-        <>
+        <g>
           <circle cx="16" cy="16" r="6" fill="#fde047" />
           <path d={SUN_RAYS} stroke="#fde047" strokeWidth="2.2" strokeLinecap="round" />
-        </>
+        </g>
       )}
       {condition === 'partly_cloudy' && (
-        <>
+        <g>
           <circle cx="12" cy="12" r="5.5" fill="#fde047" />
           <path
             d="M12 2.5v2.5M2.5 12H5M5.3 5.3l1.8 1.8M18.7 5.3l-1.8 1.8"
@@ -38,11 +39,11 @@ export function WeatherIcon({ condition, className }: { condition: WeatherCondit
             strokeLinecap="round"
           />
           <path d="M11 26h13a5 5 0 0 0 0-10 7 7 0 0 0-13 2.5A3.8 3.8 0 0 0 11 26z" fill="#e2e8f0" />
-        </>
+        </g>
       )}
       {condition === 'cloudy' && <path d={CLOUD} fill="#cbd5e1" />}
       {condition === 'rainy' && (
-        <>
+        <g>
           <path d={CLOUD_HIGH} fill="#94a3b8" />
           <path
             d="M11 23l-1.5 4M17 23l-1.5 4M23 23l-1.5 4"
@@ -50,22 +51,32 @@ export function WeatherIcon({ condition, className }: { condition: WeatherCondit
             strokeWidth="2.2"
             strokeLinecap="round"
           />
-        </>
+        </g>
       )}
       {condition === 'stormy' && (
-        <>
+        <g>
           <path d={CLOUD_HIGH} fill="#64748b" />
           <path d="M17 19l-4 6h4l-2 5 6-8h-4l2-3z" fill="#fde047" />
-        </>
+        </g>
       )}
     </svg>
   );
 }
 
 // Flèche de vent : pointe vers où va le vent (nord en haut, océan à gauche)
-export function WindArrow({ fromDeg, color, className }: { fromDeg: number; color: string; className?: string }) {
+export function WindArrow({
+  fromDeg,
+  color,
+  className,
+  size,
+}: {
+  fromDeg: number;
+  color: string;
+  className?: string;
+  size?: number;
+}) {
   return (
-    <svg viewBox="0 0 32 32" className={className} role="img" aria-label={`vent venant de ${Math.round(fromDeg)}°`}>
+    <svg viewBox="0 0 32 32" width={size} height={size} className={className} role="img" aria-label={`vent venant de ${Math.round(fromDeg)}°`}>
       <path
         d="M16 4 L23 15 H18.5 V28 H13.5 V15 H9 Z"
         fill={color}

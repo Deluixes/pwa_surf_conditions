@@ -1,0 +1,84 @@
+import { describe, it, expect } from 'vitest';
+import {
+  buildNotificationImageUrl,
+  parseNotificationImageParams,
+  notificationImageBaseUrl,
+  type NotificationImageData,
+} from './notification-image';
+
+const DATA: NotificationImageData = {
+  date: '2026-12-02',
+  score: 8.2,
+  type: 'montante',
+  start: '08h25',
+  end: '11h10',
+  wave: 1.4,
+  period: 11,
+  wind: 8,
+  windDir: 90,
+  windScore: 9.5,
+  weather: 'partly_cloudy',
+  coef: 82,
+  tides: [
+    { minutes: 100, height: 4, type: 'high', coefficient: 78 },
+    { minutes: 470, height: 1.2, type: 'low' },
+    { minutes: 835, height: 4.1, type: 'high', coefficient: 82 },
+    { minutes: 1205, height: 1.1, type: 'low' },
+  ],
+  sunriseMin: 505,
+  sunsetMin: 1040,
+};
+
+const roundTrip = (data: NotificationImageData) =>
+  parseNotificationImageParams(new URL(buildNotificationImageUrl('https://x.app', data)).searchParams);
+
+describe('paramètres de l’image de notification', () => {
+  it('aller-retour des paramètres', () => {
+    expect(roundTrip(DATA)).toEqual(DATA);
+  });
+
+  it('aller-retour sans coefficient ni soleil', () => {
+    const { sunriseMin: _r, sunsetMin: _s, ...rest } = DATA;
+    void _r;
+    void _s;
+    const data = { ...rest, coef: null };
+    expect(roundTrip(data)).toEqual(data);
+  });
+
+  it('vise la route de l’image', () => {
+    expect(buildNotificationImageUrl('https://x.app', DATA).startsWith('https://x.app/api/notification-image?')).toBe(true);
+  });
+
+  it('refuse des paramètres invalides', () => {
+    const params = () => new URL(buildNotificationImageUrl('https://x.app', DATA)).searchParams;
+    const without = params();
+    without.delete('s');
+    expect(parseNotificationImageParams(without)).toBeNull();
+
+    const badWeather = params();
+    badWeather.set('c', 'neige');
+    expect(parseNotificationImageParams(badWeather)).toBeNull();
+
+    const badScore = params();
+    badScore.set('s', 'abc');
+    expect(parseNotificationImageParams(badScore)).toBeNull();
+
+    const badDate = params();
+    badDate.set('d', '02/12/2026');
+    expect(parseNotificationImageParams(badDate)).toBeNull();
+  });
+});
+
+describe('notificationImageBaseUrl', () => {
+  it('vise le domaine de production', () => {
+    expect(notificationImageBaseUrl({ APP_URL: 'https://surf.example/' })).toBe('https://surf.example');
+    expect(
+      notificationImageBaseUrl({ VERCEL_PROJECT_PRODUCTION_URL: 'surf.vercel.app', VERCEL_URL: 'surf-abc.vercel.app' })
+    ).toBe('https://surf.vercel.app');
+  });
+
+  it('ignore les adresses de déploiement protégées', () => {
+    expect(notificationImageBaseUrl({ VERCEL_URL: 'surf-abc.vercel.app' })).toBeNull();
+    expect(notificationImageBaseUrl({})).toBeNull();
+  });
+});

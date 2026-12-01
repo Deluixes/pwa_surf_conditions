@@ -1,0 +1,126 @@
+import type { DayTide } from './day-details';
+import type { WeatherCondition } from './scoring';
+
+// Image jointe aux notifications surf (Android) : toutes ses données passent dans
+// l'URL, sans base ni secret. Android la télécharge à l'affichage de la notification.
+
+export interface NotificationImageData {
+  date: string; // AAAA-MM-JJ
+  score: number;
+  type: string; // Type de session (montante, marée haute, descendante)
+  start: string; // « 08h25 »
+  end: string;
+  wave: number; // m
+  period: number; // s
+  wind: number; // km/h
+  windDir: number; // d'où vient le vent (degrés)
+  windScore: number;
+  weather: WeatherCondition;
+  coef: number | null;
+  tides: DayTide[];
+  sunriseMin?: number;
+  sunsetMin?: number;
+}
+
+const IMAGE_PATH = '/api/notification-image';
+const CONDITIONS: WeatherCondition[] = ['sunny', 'partly_cloudy', 'cloudy', 'rainy', 'stormy'];
+
+function encodeTides(tides: DayTide[]): string {
+  return tides
+    .map((t) =>
+      [t.minutes, t.height, t.type === 'high' ? 'H' : 'L', ...(t.coefficient !== undefined ? [t.coefficient] : [])].join(',')
+    )
+    .join(';');
+}
+
+function decodeTides(raw: string): DayTide[] | null {
+  const tides: DayTide[] = [];
+  for (const part of raw.split(';')) {
+    const [m, h, type, coef] = part.split(',');
+    const minutes = num(m);
+    const height = num(h);
+    if (minutes === null || height === null || (type !== 'H' && type !== 'L')) return null;
+    const tide: DayTide = { minutes, height, type: type === 'H' ? 'high' : 'low' };
+    if (coef !== undefined) {
+      const c = num(coef);
+      if (c === null) return null;
+      tide.coefficient = c;
+    }
+    tides.push(tide);
+  }
+  return tides;
+}
+
+// Nombre fini, ou null (chaîne vide, absente ou non numérique)
+function num(raw: string | null | undefined): number | null {
+  if (raw === null || raw === undefined || raw.trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function buildNotificationImageUrl(baseUrl: string, data: NotificationImageData): string {
+  const params = new URLSearchParams({
+    d: data.date,
+    s: String(data.score),
+    ty: data.type,
+    a: data.start,
+    b: data.end,
+    h: String(data.wave),
+    p: String(data.period),
+    w: String(data.wind),
+    wd: String(data.windDir),
+    ws: String(data.windScore),
+    c: data.weather,
+    tr: encodeTides(data.tides),
+  });
+  if (data.coef !== null) params.set('k', String(data.coef));
+  if (data.sunriseMin !== undefined) params.set('sr', String(data.sunriseMin));
+  if (data.sunsetMin !== undefined) params.set('ss', String(data.sunsetMin));
+  return `${baseUrl}${IMAGE_PATH}?${params.toString()}`;
+}
+
+// Données de l'image, ou null si un paramètre manque ou n'a pas le bon format
+export function parseNotificationImageParams(params: URLSearchParams): NotificationImageData | null {
+  const date = params.get('d');
+  const type = params.get('ty');
+  const start = params.get('a');
+  const end = params.get('b');
+  const weather = CONDITIONS.find((c) => c === params.get('c'));
+  const numbers = ['s', 'h', 'p', 'w', 'wd', 'ws'].map((k) => num(params.get(k)));
+  const tides = params.get('tr') ? decodeTides(params.get('tr') as string) : null;
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  if (!type || !start || !end || !weather || !tides) return null;
+  if (numbers.some((n) => n === null)) return null;
+  const [score, wave, period, wind, windDir, windScore] = numbers as number[];
+
+  const coef = params.has('k') ? num(params.get('k')) : null;
+  if (params.has('k') && coef === null) return null;
+  const sr = num(params.get('sr'));
+  const ss = num(params.get('ss'));
+
+  return {
+    date,
+    score,
+    type,
+    start,
+    end,
+    wave,
+    period,
+    wind,
+    windDir,
+    windScore,
+    weather,
+    coef,
+    tides,
+    ...(sr !== null ? { sunriseMin: sr } : {}),
+    ...(ss !== null ? { sunsetMin: ss } : {}),
+  };
+}
+
+// Domaine public de production. Jamais VERCEL_URL : les adresses propres à chaque
+// déploiement sont protégées par Vercel, Android recevrait un 401 sans rien dire.
+export function notificationImageBaseUrl(env: Record<string, string | undefined>): string | null {
+  if (env.APP_URL) return env.APP_URL.replace(/\/+$/, '');
+  if (env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  return null;
+}
