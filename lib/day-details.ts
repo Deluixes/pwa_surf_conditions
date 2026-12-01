@@ -13,9 +13,14 @@ export interface DayTide {
   coefficient?: number;
 }
 
-// Minutes écoulées depuis minuit du jour `date`, dans le fuseau du processus
+// Minutes de l'heure murale depuis minuit du jour `date` : heures et minutes lues telles
+// quelles, plus 1440 par jour calendaire d'écart. Pas de soustraction d'instants, qui
+// perdrait ou gagnerait une heure les jours de changement d'heure si le processus
+// tourne à l'heure de Paris (poste local ; Vercel est en UTC).
 export function minutesOfDay(time: Date, date: string): number {
-  return Math.round((time.getTime() - new Date(`${date}T00:00`).getTime()) / 60000);
+  const eventDay = Date.UTC(time.getFullYear(), time.getMonth(), time.getDate());
+  const days = Math.round((eventDay - Date.parse(`${date}T00:00:00Z`)) / 86_400_000);
+  return time.getHours() * 60 + time.getMinutes() + days * 1440;
 }
 
 function toDayTide(event: TideEvent, date: string): DayTide {

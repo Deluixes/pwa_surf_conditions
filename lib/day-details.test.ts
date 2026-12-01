@@ -40,6 +40,22 @@ describe('minutesOfDay', () => {
     expect(minutesOfDay(new Date('2026-12-02T07:50'), '2026-12-02')).toBe(470);
     expect(minutesOfDay(new Date('2026-12-02T07:50'), '2026-12-01')).toBe(470 + 1440);
   });
+
+  // Processus réglé à l'heure de Paris (poste local) : le jour du changement d'heure
+  // compte 23 h ou 25 h, mais une heure murale reste une heure murale
+  it("ne dépend pas du fuseau du processus les jours de changement d'heure", () => {
+    const previousTz = process.env.TZ;
+    process.env.TZ = 'Europe/Paris';
+    try {
+      expect(minutesOfDay(new Date('2026-03-29T09:52'), '2026-03-29')).toBe(592);
+      expect(minutesOfDay(new Date('2026-10-25T09:52'), '2026-10-25')).toBe(592);
+      expect(minutesOfDay(new Date('2026-03-29T09:52'), '2026-03-28')).toBe(592 + 1440);
+      expect(minutesOfDay(new Date('2026-10-24T20:05'), '2026-10-25')).toBe(1205 - 1440);
+    } finally {
+      if (previousTz === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTz;
+    }
+  });
 });
 
 describe('buildDayTides', () => {
