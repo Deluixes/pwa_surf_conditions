@@ -1,4 +1,4 @@
-import { TIMEZONE, DAYS_FR, MONTHS_FR } from './config';
+import { TIMEZONE, DAYS_FR, MONTHS_FR, MONTHS_SHORT_FR } from './config';
 
 // Dates du calendrier sous forme 'AAAA-MM-JJ', toujours dans le fuseau de Capbreton.
 // Le serveur Vercel tourne en UTC : new Date().toISOString() y donne la date d'UTC,
@@ -27,6 +27,12 @@ export function addDays(date: string, n: number): string {
 export function formatDateFr(date: string): string {
   const d = new Date(`${date}T00:00:00Z`);
   return `${DAYS_FR[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS_FR[d.getUTCMonth()]}`;
+}
+
+// 'jeudi 3 déc.'
+export function formatDateShortFr(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  return `${DAYS_FR[d.getUTCDay()].toLowerCase()} ${d.getUTCDate()} ${MONTHS_SHORT_FR[d.getUTCMonth()]}`;
 }
 
 // Écart en jours entre deux dates 'AAAA-MM-JJ'

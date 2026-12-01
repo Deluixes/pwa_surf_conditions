@@ -106,3 +106,19 @@ export const MONTHS_FR = [
   'novembre',
   'décembre',
 ];
+
+// Mois abrégés (notifications)
+export const MONTHS_SHORT_FR = [
+  'janv.',
+  'févr.',
+  'mars',
+  'avr.',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
+];

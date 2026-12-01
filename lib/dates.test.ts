@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parisDate, addDays, formatDateFr, dayLabel } from './dates';
+import { parisDate, addDays, formatDateFr, formatDateShortFr, dayLabel } from './dates';
 
 describe('parisDate', () => {
   it("donne la date de Paris, pas celle d'UTC, juste après minuit en hiver", () => {
@@ -53,5 +53,12 @@ describe('dayLabel', () => {
   it("ne dépend pas du rang du jour dans la liste", () => {
     // Si aujourd'hui n'a pas de session, le jour suivant reste « Demain »
     expect(dayLabel('2027-01-01', '2026-12-31')).toBe('Demain');
+  });
+});
+
+describe('formatDateShortFr', () => {
+  it('abrège le mois, jour en minuscules', () => {
+    expect(formatDateShortFr('2026-12-03')).toBe('jeudi 3 déc.');
+    expect(formatDateShortFr('2026-05-01')).toBe('vendredi 1 mai');
   });
 });
