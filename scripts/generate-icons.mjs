@@ -16,6 +16,8 @@ const outputs = [
   { svg: 'icon.svg', png: 'icon-512.png', size: 512 },
   { svg: 'icon-maskable.svg', png: 'icon-maskable-512.png', size: 512 },
   { svg: 'badge.svg', png: 'badge-96.png', size: 96 },
+  // iOS arrondit lui-même et remplit de noir la transparence : icône pleine, sans coins
+  { svg: 'apple-touch-icon.svg', png: 'apple-touch-icon.png', size: 180 },
 ];
 
 const work = mkdtempSync(join(tmpdir(), 'icons-'));
