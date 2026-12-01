@@ -20,9 +20,32 @@ export const WAVE_IDEAL_MIN = 1.0;
 export const WAVE_IDEAL_MAX = 2.0;
 export const WAVE_OUT_OF_RANGE_MAX_SCORE = 2;
 
-// Période : 0 à PERIOD_MIN secondes, 10 à partir de PERIOD_FULL secondes
+// Période (s) -> score : 0 sous PERIOD_MIN, 10 de 8 à 12 s, puis décroît (houle lourde).
+// Points [période, score] reliés en ligne droite ; au-delà du dernier, score constant.
 export const PERIOD_MIN = 4;
-export const PERIOD_FULL = 12;
+export const PERIOD_CURVE: [number, number][] = [
+  [PERIOD_MIN, 0],
+  [8, 10],
+  [12, 10],
+  [16, 7],
+  [20, 4],
+];
+
+// Énergie de la houle : la taille est jugée sur la hauteur qui porterait la même
+// énergie (H² × T) avec cette période de référence (s)
+export const WAVE_REF_PERIOD = 10;
+
+// Session marée haute : houle minimale (m) selon la hauteur de la pleine mer (m).
+// Petite pleine mer (morte-eau, coef ~45, ~3,2 m) -> 0,9 m ; grosse (vive-eau,
+// coef ~95, ~4,3 m) -> 1,2 m ; progression linéaire entre les deux.
+export const HIGH_TIDE_SMALL_HEIGHT = 3.2;
+export const HIGH_TIDE_SMALL_MIN_SWELL = 0.9;
+export const HIGH_TIDE_BIG_HEIGHT = 4.3;
+export const HIGH_TIDE_BIG_MIN_SWELL = 1.2;
+// Au-dessus du minimum : pénalité qui décroît de HIGH_TIDE_MAX_PENALTY points
+// (juste au seuil) à 0 (seuil + HIGH_TIDE_MARGIN mètres)
+export const HIGH_TIDE_MAX_PENALTY = 3;
+export const HIGH_TIDE_MARGIN = 0.5;
 
 // Direction vent offshore (Est)
 export const OFFSHORE_MIN_DIRECTION = 45;

@@ -5,6 +5,7 @@ const s = (over: Partial<SessionScore>): SessionScore => ({
   globalScore: 7,
   waveAvg: 1.2,
   waveComment: '',
+  waveEnergy: 10,
   periodAvg: 10,
   periodComment: '',
   windAvg: 10,

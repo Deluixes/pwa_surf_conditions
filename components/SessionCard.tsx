@@ -22,6 +22,7 @@ export default function SessionCard({ session }: SessionCardProps) {
     globalScore,
     waveAvg,
     waveComment,
+    waveEnergy,
     periodAvg,
     periodComment,
     windComment,
@@ -68,7 +69,13 @@ export default function SessionCard({ session }: SessionCardProps) {
         <div className="flex items-center gap-2">
           <span className="text-xl">🌊</span>
           <div>
-            <div className="text-white font-medium">{waveAvg}m</div>
+            <div className="text-white font-medium">
+              {waveAvg}m
+              {/* Absent des prévisions gardées hors ligne avant l'ajout de l'énergie */}
+              {waveEnergy != null && (
+                <span className="text-white/50 text-xs font-normal"> · {waveEnergy} kW/m</span>
+              )}
+            </div>
             <div className="text-white/50 text-xs">{waveComment}</div>
           </div>
         </div>

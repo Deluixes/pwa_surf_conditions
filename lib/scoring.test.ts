@@ -6,6 +6,9 @@ import {
   calculateSessionScore,
   calculateAllSessionScores,
   circularMean,
+  swellPower,
+  equivalentHeight,
+  highTideMinSwell,
   generateSessions,
   type Session,
 } from './scoring';
@@ -218,19 +221,26 @@ describe('calculatePeriodScore', () => {
     expect(calculatePeriodScore(3.5).score).toBe(0);
   });
 
-  it('monte linéairement de 0 à 4 s jusqu\'à 10 à 12 s', () => {
+  it('vaut 10 sur toute la plage idéale de 8 à 12 s', () => {
+    for (const p of [8, 9, 10, 11, 12]) expect(calculatePeriodScore(p).score).toBe(10);
+  });
+
+  it('monte linéairement de 0 à 4 s jusqu\'à 10 à 8 s', () => {
     expect(calculatePeriodScore(4).score).toBeCloseTo(0);
-    expect(calculatePeriodScore(8).score).toBeCloseTo(5);
-    expect(calculatePeriodScore(12).score).toBeCloseTo(10);
-    expect(calculatePeriodScore(16).score).toBe(10);
+    expect(calculatePeriodScore(6).score).toBeCloseTo(5);
+    expect(calculatePeriodScore(7).score).toBeCloseTo(7.5);
   });
 
-  it('ne fait pas de saut entre 7,0 et 7,1 s', () => {
-    expect(Math.abs(calculatePeriodScore(7.1).score - calculatePeriodScore(7.0).score)).toBeLessThan(0.5);
+  it('redescend au-delà de 12 s (houle lourde)', () => {
+    expect(calculatePeriodScore(14).score).toBeCloseTo(8.5);
+    expect(calculatePeriodScore(16).score).toBeCloseTo(7);
+    expect(calculatePeriodScore(14).score).toBeLessThan(calculatePeriodScore(12).score);
   });
 
-  it('distingue 8 s de 14 s', () => {
-    expect(calculatePeriodScore(8).score).toBeLessThan(calculatePeriodScore(14).score);
+  it('ne fait pas de saut autour des bornes', () => {
+    for (const p of [7.9, 12.1]) {
+      expect(Math.abs(calculatePeriodScore(p).score - calculatePeriodScore(p + 0.2).score)).toBeLessThan(0.5);
+    }
   });
 });
 
@@ -338,5 +348,145 @@ describe('moyenne du vent sur une session', () => {
   it('un vent de nord qui oscille autour de 0° reste un vent de nord', () => {
     const s = scoreOf({ ...GOOD, windSpeed: 15, windDirs: [350, 10] });
     expect(s.windComment).toBe('Nord 15km/h');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Énergie de la houle : hauteur équivalente à 10 s
+// ---------------------------------------------------------------------------
+
+describe('énergie de la houle', () => {
+  it('calcule la puissance de la houle en kW/m (0,49 × H² × T)', () => {
+    expect(swellPower(1.5, 10)).toBeCloseTo(11.0, 1);
+    expect(swellPower(1, 14)).toBeCloseTo(6.9, 1);
+  });
+
+  it('ramène une houle à la hauteur qui porterait la même énergie à 10 s', () => {
+    expect(equivalentHeight(1, 10)).toBeCloseTo(1);
+    expect(equivalentHeight(1, 14)).toBeCloseTo(1.18, 2);
+    expect(equivalentHeight(1, 7)).toBeCloseTo(0.84, 2);
+  });
+
+  it('juge la taille des vagues sur la hauteur équivalente', () => {
+    // 0,45 m de mer du vent à 6 s : trop peu d'énergie pour surfer
+    expect(scoreOf({ ...GOOD, height: 0.45, period: 6 }).waveComment).toBe('Trop petit');
+    // 0,9 m à 14 s porte autant d'énergie qu'une houle de plus d'1 m à 10 s
+    expect(scoreOf({ ...GOOD, height: 0.9, period: 14 }).waveComment).toBe('Moyennes vagues');
+  });
+
+  it("donne l'énergie de la session", () => {
+    expect(scoreOf({ ...GOOD, height: 1.5, period: 10 }).waveEnergy).toBeCloseTo(11, 0);
+  });
+
+  it("l'exemple A (1,4 m, 11 s, offshore, soleil, petit coef) vaut 10/10", () => {
+    expect(scoreOf({ height: 1.4, period: 11, windSpeed: 10, windDirs: 90, condition: 'sunny' }, 'montante', 60).globalScore).toBe(10);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Session marée haute : houle minimale selon la hauteur de la pleine mer
+// ---------------------------------------------------------------------------
+
+describe('houle minimale à marée haute', () => {
+  it('demande 0,9 m sur une petite pleine mer et 1,2 m sur une grosse', () => {
+    expect(highTideMinSwell(3.2)).toBeCloseTo(0.9);
+    expect(highTideMinSwell(2.9)).toBeCloseTo(0.9);
+    expect(highTideMinSwell(4.3)).toBeCloseTo(1.2);
+    expect(highTideMinSwell(4.6)).toBeCloseTo(1.2);
+  });
+
+  it('varie progressivement entre les deux', () => {
+    expect(highTideMinSwell(3.75)).toBeCloseTo(1.05);
+  });
+
+  it('prend le seuil le plus exigeant si la hauteur est inconnue', () => {
+    expect(highTideMinSwell(undefined)).toBeCloseTo(1.2);
+  });
+});
+
+describe('session marée haute', () => {
+  const highScore = (height: number, tideHeight?: number) => {
+    const d = dayData({ ...GOOD, height, period: 10 });
+    const s = { ...session(d.date, 'marée haute'), tideHeight };
+    return calculateSessionScore(s, d.waveData, d.windData, d.weatherData, 70);
+  };
+
+  it('est morte sous la houle minimale (grosse pleine mer, 1,1 m)', () => {
+    const r = highScore(1.1, 4.3);
+    expect(r.globalScore).toBeLessThanOrEqual(2);
+    expect(r.waveComment).toBe('Trop petit pour la marée haute');
+  });
+
+  it('reste surfable avec la même houle sur une petite pleine mer', () => {
+    expect(highScore(1.1, 3.2).globalScore).toBeGreaterThan(5);
+  });
+
+  it("n'est plus pénalisée bien au-dessus du seuil", () => {
+    const d = dayData({ ...GOOD, height: 1.9, period: 10 });
+    const montante = calculateSessionScore(session(d.date), d.waveData, d.windData, d.weatherData, 70);
+    expect(highScore(1.9, 3.2).globalScore).toBe(montante.globalScore);
+  });
+
+  it('remonte progressivement au-dessus du seuil, sans saut', () => {
+    const scores = [1.25, 1.35, 1.45, 1.55, 1.65].map((h) => highScore(h, 4.3).globalScore);
+    for (let i = 1; i < scores.length; i++) {
+      expect(scores[i]).toBeGreaterThanOrEqual(scores[i - 1]);
+      expect(scores[i] - scores[i - 1]).toBeLessThan(1.5);
+    }
+  });
+
+  it('les sessions marée haute portent la hauteur de leur pleine mer', () => {
+    const date = localToday();
+    const at = (h: number) => new Date(`${date}T${String(h).padStart(2, '0')}:00`);
+    const tides: TideEvent[] = [
+      { time: at(8), height: 1.2, type: 'low', date },
+      { time: at(14), height: 4.1, type: 'high', date },
+      { time: at(20), height: 1.1, type: 'low', date },
+    ];
+    const sun: SunTimes = { [date]: { sunrise: at(7), sunset: at(19) } };
+    const haute = generateSessions(tides, sun).find((s) => s.type === 'marée haute');
+    expect(haute?.tideHeight).toBe(4.1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Météo heure par heure
+// ---------------------------------------------------------------------------
+
+describe('météo heure par heure', () => {
+  const withHourly = (conditions: (h: number) => string) => {
+    const d = dayData({ ...GOOD, condition: 'cloudy' });
+    const times = d.waveData[d.date].times;
+    d.weatherData[d.date].hourly = { times, conditions: times.map((_, h) => conditions(h)) };
+    return d;
+  };
+  const sessionAt = (date: string, startH: number, endH: number): Session => ({
+    start: new Date(`${date}T${String(startH).padStart(2, '0')}:00`),
+    end: new Date(`${date}T${String(endH).padStart(2, '0')}:00`),
+    type: 'montante',
+    date,
+    startStr: `${startH}h00`,
+    endStr: `${endH}h00`,
+  });
+
+  it('note la météo sur les heures de la session, pas sur la journée', () => {
+    // Soleil le matin, pluie l'après-midi
+    const d = withHourly((h) => (h < 13 ? 'sunny' : 'rainy'));
+    const matin = calculateSessionScore(sessionAt(d.date, 9, 12), d.waveData, d.windData, d.weatherData, 70);
+    const aprem = calculateSessionScore(sessionAt(d.date, 14, 17), d.waveData, d.windData, d.weatherData, 70);
+    expect(matin.sunComment).toBe('Gros soleil attendu');
+    expect(aprem.sunComment).toBe('Pluie prévue');
+    expect(matin.globalScore).toBeGreaterThan(aprem.globalScore);
+  });
+
+  it("résume une session mitigée par l'état le plus proche de la moyenne", () => {
+    // 10h-13h : 2 heures de soleil, 2 heures de pluie -> moyenne 6,5 -> « Temps couvert »
+    const d = withHourly((h) => (h < 12 ? 'sunny' : 'rainy'));
+    const r = calculateSessionScore(sessionAt(d.date, 10, 13), d.waveData, d.windData, d.weatherData, 70);
+    expect(r.sunComment).toBe('Temps couvert');
+  });
+
+  it('se rabat sur la météo du jour sans données horaires', () => {
+    expect(scoreOf({ ...GOOD, condition: 'rainy' }).sunComment).toBe('Pluie prévue');
   });
 });

@@ -189,3 +189,23 @@ describe('getTideData : source des marées', () => {
     expect((await getTideData(2, '2026-12-01')).source).toBe('fallback');
   });
 });
+
+describe('météo horaire', () => {
+  it('garde la météo heure par heure, par date', () => {
+    const { weatherData } = parseForecast({
+      hourly: {
+        time: ['2026-12-01T10:00', '2026-12-01T11:00', '2026-12-01T12:00'],
+        wind_speed_10m: [10, 10, 10],
+        wind_direction_10m: [90, 90, 90],
+        weather_code: [0, 61, null],
+      },
+      daily: { time: ['2026-12-01'], weather_code: [2] },
+    });
+    const day = weatherData['2026-12-01'];
+    expect(day.condition).toBe('partly_cloudy');
+    expect(day.hourly).toEqual({
+      times: ['2026-12-01T10:00', '2026-12-01T11:00'],
+      conditions: ['sunny', 'rainy'],
+    });
+  });
+});

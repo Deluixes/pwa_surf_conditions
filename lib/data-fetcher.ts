@@ -51,8 +51,9 @@ export interface WindData {
 export interface WeatherData {
   [date: string]: {
     date: string;
-    condition: string;
+    condition: string; // Météo de la journée (secours sans données horaires)
     weatherCode: number;
+    hourly?: { times: string[]; conditions: string[] }; // Météo heure par heure
   };
 }
 
@@ -200,6 +201,17 @@ export function parseForecast(json: OpenMeteoJson): {
     }
   });
 
+  // Météo heure par heure, rattachée à la journée (heures sans code ignorées)
+  const hourlyCodes = json.hourly?.weather_code ?? [];
+  times.forEach((time, i) => {
+    const code = hourlyCodes[i];
+    const day = weatherData[time.slice(0, 10)];
+    if (!day || !isNum(code)) return;
+    day.hourly ??= { times: [], conditions: [] };
+    day.hourly.times.push(time);
+    day.hourly.conditions.push(weatherCondition(code));
+  });
+
   return { windData, weatherData, sunTimes };
 }
 
@@ -280,7 +292,7 @@ export async function getWaveData(days: number = 4): Promise<WaveData> {
 export async function getForecastData(days: number = 4) {
   const url =
     `${OPEN_METEO_WEATHER_URL}?${commonParams(days)}` +
-    `&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=weather_code,sunrise,sunset`;
+    `&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code&daily=weather_code,sunrise,sunset`;
   return parseForecast(await fetchJson(url, 'météo'));
 }
 

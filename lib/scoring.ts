@@ -5,7 +5,14 @@ import {
   WAVE_IDEAL_MAX,
   WAVE_OUT_OF_RANGE_MAX_SCORE,
   PERIOD_MIN,
-  PERIOD_FULL,
+  PERIOD_CURVE,
+  WAVE_REF_PERIOD,
+  HIGH_TIDE_SMALL_HEIGHT,
+  HIGH_TIDE_SMALL_MIN_SWELL,
+  HIGH_TIDE_BIG_HEIGHT,
+  HIGH_TIDE_BIG_MIN_SWELL,
+  HIGH_TIDE_MAX_PENALTY,
+  HIGH_TIDE_MARGIN,
   OFFSHORE_MIN_DIRECTION,
   OFFSHORE_MAX_DIRECTION,
   ONSHORE_MIN_DIRECTION,
@@ -25,12 +32,14 @@ export interface Session {
   date: string;
   startStr: string;
   endStr: string;
+  tideHeight?: number; // Hauteur de la pleine mer (sessions marée haute)
 }
 
 export interface SessionScore {
   globalScore: number;
   waveAvg: number;
   waveComment: string;
+  waveEnergy: number; // Puissance de la houle (kW/m)
   periodAvg: number;
   periodComment: string;
   windAvg: number;
@@ -92,6 +101,7 @@ export function generateSessions(tideEvents: TideEvent[], sunTimes: SunTimes): S
           date: event.date,
           startStr: formatTime(montanteEnd),
           endStr: formatTime(highEnd),
+          tideHeight: nextHigh.height,
         });
       }
     } else if (event.type === 'high') {
@@ -309,7 +319,8 @@ export function calculateCoefScore(coef: number): { score: number; comment: stri
   return { score: 5, comment: 'Gros coefficient' };
 }
 
-// Calculer le score de la période des vagues : linéaire de 0 (PERIOD_MIN) à 10 (PERIOD_FULL)
+// Calculer le score de la période des vagues : 10 de 8 à 12 s, moins en dessous
+// (houle courte, molle) comme au-dessus (houle longue, lourde) ; cf. PERIOD_CURVE
 export function calculatePeriodScore(period: number): { score: number; comment: string } {
   if (period < PERIOD_MIN) {
     return { score: 0, comment: 'Période trop courte' };
@@ -317,22 +328,70 @@ export function calculatePeriodScore(period: number): { score: number; comment: 
 
   let label: string;
   if (period < 8) label = 'Période courte';
-  else if (period < 11) label = 'Période moyenne';
+  else if (period <= 12) label = 'Bonne période';
   else label = 'Longue période';
 
-  const score = interpolate(period, [
-    [PERIOD_MIN, 0],
-    [PERIOD_FULL, 10],
-  ]);
-  return { score, comment: `${period}s - ${label}` };
+  return { score: interpolate(period, PERIOD_CURVE), comment: `${period}s - ${label}` };
 }
 
-// Pénalité marée haute selon taille des vagues
-export function getHighTidePenalty(waveHeight: number): number {
-  if (waveHeight < 1.0) return -4;
-  if (waveHeight < 1.5) return -3;
-  if (waveHeight < 2.0) return -2;
-  return -1;
+// Puissance de la houle en eau profonde (kW par mètre de front de vague) : 0,49 × H² × T
+export function swellPower(height: number, period: number): number {
+  return 0.49 * height * height * period;
+}
+
+// Hauteur qui porterait la même énergie avec une période de WAVE_REF_PERIOD secondes :
+// 1 m à 14 s « pèse » comme 1,18 m à 10 s, 1 m à 7 s comme 0,84 m
+export function equivalentHeight(height: number, period: number): number {
+  return period > 0 ? height * Math.sqrt(period / WAVE_REF_PERIOD) : height;
+}
+
+// Houle minimale pour que la session marée haute marche, selon la hauteur de la
+// pleine mer : plus elle est haute, plus il faut de houle. Hauteur inconnue : seuil haut.
+export function highTideMinSwell(tideHeight: number | undefined): number {
+  if (tideHeight === undefined) return HIGH_TIDE_BIG_MIN_SWELL;
+  return interpolate(tideHeight, [
+    [HIGH_TIDE_SMALL_HEIGHT, HIGH_TIDE_SMALL_MIN_SWELL],
+    [HIGH_TIDE_BIG_HEIGHT, HIGH_TIDE_BIG_MIN_SWELL],
+  ]);
+}
+
+// Session marée haute : morte sous la houle minimale ; au-dessus, pénalité qui
+// s'efface progressivement sur HIGH_TIDE_MARGIN mètres
+function highTideEffect(swell: number, tideHeight: number | undefined): { dead: boolean; penalty: number } {
+  const min = highTideMinSwell(tideHeight);
+  if (swell < min) return { dead: true, penalty: 0 };
+  const penalty = HIGH_TIDE_MAX_PENALTY * Math.max(0, 1 - (swell - min) / HIGH_TIDE_MARGIN);
+  return { dead: false, penalty };
+}
+
+// Météo de la session : moyenne des notes horaires sur ses heures ; le commentaire
+// est l'état dont la note est la plus proche de cette moyenne (le pire en cas d'égalité).
+// Sans données horaires : météo du jour.
+const SUN_CONDITIONS = ['sunny', 'partly_cloudy', 'cloudy', 'rainy', 'stormy'];
+
+function sessionSunScore(
+  weather: WeatherData[string] | undefined,
+  session: Session
+): { score: number; comment: string } {
+  const hourly = weather?.hourly;
+  const startHour = session.start.getHours();
+  const endHour = session.end.getHours();
+  const scores: number[] = [];
+  hourly?.times.forEach((time, i) => {
+    const hour = new Date(time).getHours();
+    if (hour >= startHour && hour <= endHour) {
+      scores.push(calculateSunScore(hourly.conditions[i]).score);
+    }
+  });
+  if (scores.length === 0) return calculateSunScore(weather?.condition || 'cloudy');
+
+  const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+  let best = calculateSunScore(SUN_CONDITIONS[0]);
+  for (const condition of SUN_CONDITIONS) {
+    const r = calculateSunScore(condition);
+    if (Math.abs(r.score - avg) <= Math.abs(best.score - avg)) best = r;
+  }
+  return { score: avg, comment: best.comment };
 }
 
 // Estimer le coefficient de marée depuis la hauteur
@@ -406,10 +465,11 @@ export function calculateSessionScore(
   const { waveAvg, periodAvg, windAvg, windDir } = getSessionAverages(session, waveData, windData);
   const weather = weatherData[session.date];
 
-  const waveResult = calculateWaveScore(waveAvg);
+  // Taille jugée sur l'énergie : hauteur équivalente à WAVE_REF_PERIOD secondes
+  const waveResult = calculateWaveScore(equivalentHeight(waveAvg, periodAvg));
   const periodResult = calculatePeriodScore(periodAvg);
   const windResult = calculateWindScore(windAvg, windDir);
-  const sunResult = calculateSunScore(weather?.condition || 'cloudy');
+  const sunResult = sessionSunScore(weather, session);
   const coefResult = calculateCoefScore(tideCoef);
 
   // Normaliser les poids (au cas où ils ne font pas 100)
@@ -424,15 +484,23 @@ export function calculateSessionScore(
     sunResult.score * weights.sun * normalize +
     coefResult.score * weights.coef * normalize) / 100;
 
-  // Pénalité marée haute
-  if (session.type === SESSION_TYPES.HIGH) {
-    globalScore += getHighTidePenalty(waveAvg);
-  }
-
   // Vagues hors plage (trop petites ou trop grosses) : éliminatoire,
   // quel que soit le reste des conditions
+  let waveComment = waveResult.comment;
   if (waveResult.score === 0) {
     globalScore = Math.min(globalScore, WAVE_OUT_OF_RANGE_MAX_SCORE);
+  }
+
+  // Marée haute : la houle (hauteur réelle) doit dépasser un minimum qui dépend
+  // de la hauteur de la pleine mer ; sinon la session est morte
+  if (session.type === SESSION_TYPES.HIGH && waveResult.score > 0) {
+    const { dead, penalty } = highTideEffect(waveAvg, session.tideHeight);
+    if (dead) {
+      globalScore = Math.min(globalScore, WAVE_OUT_OF_RANGE_MAX_SCORE);
+      waveComment = 'Trop petit pour la marée haute';
+    } else {
+      globalScore -= penalty;
+    }
   }
 
   // Borner le score
@@ -442,7 +510,8 @@ export function calculateSessionScore(
   return {
     globalScore,
     waveAvg,
-    waveComment: waveResult.comment,
+    waveComment,
+    waveEnergy: Math.round(swellPower(waveAvg, periodAvg) * 10) / 10,
     periodAvg,
     periodComment: periodResult.comment,
     windAvg,
