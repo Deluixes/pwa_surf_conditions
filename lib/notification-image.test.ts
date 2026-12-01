@@ -104,3 +104,42 @@ describe('imageDataFor', () => {
     expect(imageDataFor(session, { ...day, tides: [] })).toBeNull();
   });
 });
+
+describe('bornes des paramètres (route publique)', () => {
+  const params = () => new URL(buildNotificationImageUrl('https://x.app', DATA)).searchParams;
+  const rejects = (key: string, value: string) => {
+    const p = params();
+    p.set(key, value);
+    return parseNotificationImageParams(p);
+  };
+
+  it('refuse un lever ou un coucher hors de la journée', () => {
+    expect(rejects('sr', '-1000000')).toBeNull();
+    expect(rejects('ss', '1e9')).toBeNull();
+    expect(rejects('sr', '1100')).toBeNull(); // après le coucher
+  });
+
+  it('refuse des marées hors de la veille et du lendemain, ou trop nombreuses', () => {
+    expect(rejects('tr', '1000000000,1,L;470,1.2,L')).toBeNull();
+    expect(rejects('tr', '100,50,H;470,1.2,L')).toBeNull();
+    expect(rejects('tr', Array.from({ length: 13 }, (_, i) => `${i * 100},1,L`).join(';'))).toBeNull();
+  });
+
+  it('refuse des scores, angles et mesures hors bornes', () => {
+    expect(rejects('s', '11')).toBeNull();
+    expect(rejects('ws', '-1')).toBeNull();
+    expect(rejects('wd', '1e6')).toBeNull();
+    expect(rejects('h', '100')).toBeNull();
+    expect(rejects('k', '500')).toBeNull();
+  });
+
+  it('refuse un texte libre à la place des horaires et du type', () => {
+    expect(rejects('a', 'foo')).toBeNull();
+    expect(rejects('b', '25h00')).toBeNull();
+    expect(rejects('ty', 'Texte inventé')).toBeNull();
+  });
+
+  it('accepte toujours des données réelles', () => {
+    expect(parseNotificationImageParams(params())).toEqual(DATA);
+  });
+});

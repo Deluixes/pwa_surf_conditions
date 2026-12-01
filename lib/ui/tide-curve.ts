@@ -9,11 +9,16 @@ import { scoreTone, TONE_COLORS, formatScore, formatMinutes } from './format';
 const HALF_PERIOD = 372;
 const SAMPLE_STEP = 10; // Un point toutes les 10 minutes
 
+// Fenêtre bornée de 21 h la veille à 3 h le lendemain : garde-fou contre des entrées
+// aberrantes (le calcul prend un point toutes les 10 minutes)
+const WINDOW_MIN = -180;
+const WINDOW_MAX = 1620;
+
 export function tideWindow(sunriseMin?: number, sunsetMin?: number): { start: number; end: number } {
   if (sunriseMin === undefined || sunsetMin === undefined) return { start: 360, end: 1320 };
   return {
-    start: Math.floor((sunriseMin - 60) / 60) * 60,
-    end: Math.ceil((sunsetMin + 60) / 60) * 60,
+    start: Math.max(WINDOW_MIN, Math.floor((sunriseMin - 60) / 60) * 60),
+    end: Math.min(WINDOW_MAX, Math.ceil((sunsetMin + 60) / 60) * 60),
   };
 }
 

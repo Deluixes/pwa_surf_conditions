@@ -33,6 +33,10 @@ describe('tideWindow', () => {
     expect(tideWindow(505, 1040)).toEqual({ start: 420, end: 1140 });
   });
 
+  it('reste bornée à la veille au soir et au lendemain matin, quelles que soient les entrées', () => {
+    expect(tideWindow(-1e6, 1e6)).toEqual({ start: -180, end: 1620 });
+  });
+
   it('prend 6 h - 22 h sans lever ni coucher connus', () => {
     expect(tideWindow()).toEqual({ start: 360, end: 1320 });
   });

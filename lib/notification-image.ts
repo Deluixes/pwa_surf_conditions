@@ -24,6 +24,13 @@ export interface NotificationImageData {
 
 const IMAGE_PATH = '/api/notification-image';
 const CONDITIONS: WeatherCondition[] = ['sunny', 'partly_cloudy', 'cloudy', 'rainy', 'stormy'];
+const SESSION_TYPES = ['montante', 'marée haute', 'descendante'];
+
+// Bornes plausibles : la route est publique, une valeur extrême ferait calculer une
+// courbe démesurée ou afficherait un texte libre sur le domaine de production
+const MAX_TIDES = 12;
+const inRange = (n: number, min: number, max: number) => n >= min && n <= max;
+const HHMM = /^([01]\d|2[0-3])h[0-5]\d$/;
 
 function encodeTides(tides: DayTide[]): string {
   return tides
@@ -34,16 +41,19 @@ function encodeTides(tides: DayTide[]): string {
 }
 
 function decodeTides(raw: string): DayTide[] | null {
+  const parts = raw.split(';');
+  if (parts.length > MAX_TIDES) return null;
   const tides: DayTide[] = [];
-  for (const part of raw.split(';')) {
+  for (const part of parts) {
     const [m, h, type, coef] = part.split(',');
     const minutes = num(m);
     const height = num(h);
     if (minutes === null || height === null || (type !== 'H' && type !== 'L')) return null;
+    if (!inRange(minutes, -1440, 2880) || !inRange(height, -2, 10)) return null;
     const tide: DayTide = { minutes, height, type: type === 'H' ? 'high' : 'low' };
     if (coef !== undefined) {
       const c = num(coef);
-      if (c === null) return null;
+      if (c === null || !inRange(c, 0, 130)) return null;
       tide.coefficient = c;
     }
     tides.push(tide);
@@ -89,14 +99,19 @@ export function parseNotificationImageParams(params: URLSearchParams): Notificat
   const numbers = ['s', 'h', 'p', 'w', 'wd', 'ws'].map((k) => num(params.get(k)));
   const tides = params.get('tr') ? decodeTides(params.get('tr') as string) : null;
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  if (!type || !start || !end || !weather || !tides) return null;
+  if (!type || !SESSION_TYPES.includes(type) || !weather || !tides) return null;
+  if (!start || !end || !HHMM.test(start) || !HHMM.test(end)) return null;
   if (numbers.some((n) => n === null)) return null;
   const [score, wave, period, wind, windDir, windScore] = numbers as number[];
+  if (!inRange(score, 0, 10) || !inRange(windScore, 0, 10) || !inRange(windDir, -360, 720)) return null;
+  if (!inRange(wave, 0, 20) || !inRange(period, 0, 30) || !inRange(wind, 0, 250)) return null;
 
   const coef = params.has('k') ? num(params.get('k')) : null;
-  if (params.has('k') && coef === null) return null;
+  if (params.has('k') && (coef === null || !inRange(coef, 0, 130))) return null;
   const sr = num(params.get('sr'));
   const ss = num(params.get('ss'));
+  if ((sr !== null && !inRange(sr, 0, 1440)) || (ss !== null && !inRange(ss, 0, 1440))) return null;
+  if (sr !== null && ss !== null && sr >= ss) return null;
 
   return {
     date,
