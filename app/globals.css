@@ -2,30 +2,29 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: #0c1821;
-  --foreground: #f0f9ff;
-}
-
+/* Thème « Océan profond » : dégradé turquoise vers bleu nuit, fixe au défilement */
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: system-ui, -apple-system, sans-serif;
+  color: #e6f6ff;
+  background-color: #050d1a;
+  background-image: radial-gradient(120% 50% at 80% 0%, #0e7490 0%, #0b2540 45%, #050d1a 100%);
+  background-attachment: fixed;
 }
 
-/* Animations */
-@keyframes pulse-slow {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
-}
+@layer components {
+  /* Carte en verre dépoli */
+  .glass {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
 
-.animate-pulse-slow {
-  animation: pulse-slow 2s ease-in-out infinite;
-}
-
-/* Pull to refresh indicator */
-.pull-indicator {
-  transition: transform 0.2s ease;
+  /* Case de mesure dans une carte */
+  .tile {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+  }
 }
 
 /* Safe area for mobile */

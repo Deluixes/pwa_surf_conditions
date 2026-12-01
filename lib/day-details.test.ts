@@ -61,7 +61,7 @@ describe('maxCoefOf', () => {
   });
 
   it('vaut null sans pleine mer chiffrée', () => {
-    const sansCoef = EVENTS.map(({ coefficient: _c, ...e }) => e);
+    const sansCoef = EVENTS.map((e) => ({ ...e, coefficient: undefined }));
     expect(maxCoefOf(sansCoef, '2026-12-02')).toBeNull();
   });
 });

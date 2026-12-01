@@ -7,18 +7,28 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        surf: {
-          50: '#f0f9ff',
-          100: '#e0f2fe',
-          200: '#bae6fd',
-          300: '#7dd3fc',
-          400: '#38bdf8',
-          500: '#0ea5e9',
-          600: '#0284c7',
-          700: '#0369a1',
-          800: '#075985',
-          900: '#0c4a6e',
+        // Thème « Océan profond »
+        ocean: {
+          950: '#050d1a',
+          900: '#0b2540',
+          700: '#0e7490',
+          accent: '#22d3ee',
+          soft: '#67e8f9',
+          pale: '#a5f3fc',
+          ink: '#e6f6ff',
         },
+        // Couleurs de score (cf. lib/ui/format.ts, TONE_COLORS)
+        score: {
+          good: '#4ade80',
+          mid: '#facc15',
+          bad: '#f87171',
+        },
+        coef: {
+          high: '#fdba74',
+        },
+      },
+      fontFamily: {
+        sans: ['var(--font-inter)', 'system-ui', '-apple-system', 'sans-serif'],
       },
     },
   },
