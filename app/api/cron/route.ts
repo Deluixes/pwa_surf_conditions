@@ -17,7 +17,9 @@ import { detectStorm } from '@/lib/storm';
 import { isCronAuthorized } from '@/lib/cron-auth';
 import { parseStoredRecord, SUBSCRIPTIONS_SET, type StoredRecord } from '@/lib/push-subscriptions';
 import type { ScoringWeights } from '@/lib/preferences';
+import { parisDate, addDays } from '@/lib/dates';
 
+// Le cron lit des données fraîches, sans passer par le cache des appels externes
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
@@ -52,9 +54,7 @@ export async function GET(request: NextRequest) {
       return scores;
     };
 
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowStr = tomorrow.toISOString().split('T')[0];
+    const tomorrowStr = addDays(parisDate(), 1);
 
     // Alerte tempête : vagues, vent et coefficient au-dessus des seuils le même jour.
     // Envoyée à tous les abonnés, quelles que soient leurs préférences.

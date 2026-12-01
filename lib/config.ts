@@ -46,7 +46,8 @@ export const MIN_SESSION_DURATION = 60;
 // URLs des APIs
 export const OPEN_METEO_MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
 export const OPEN_METEO_WEATHER_URL = 'https://api.open-meteo.com/v1/forecast';
-export const MAREE_INFO_URL = 'https://maree.info/82';
+// Port n° 143 = Capbreton (le n° 82 est Brest : décalage d'horaires de 20 à 40 min)
+export const MAREE_INFO_URL = 'https://maree.info/143';
 
 // Types de sessions
 export const SESSION_TYPES = {

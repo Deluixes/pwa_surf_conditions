@@ -5,6 +5,7 @@ import {
 } from './config';
 import type { WaveData, WindData, TideEvent } from './data-fetcher';
 import { estimateTideCoefficient } from './scoring';
+import { parisDate, addDays } from './dates';
 
 export interface StormDay {
   date: string;
@@ -31,23 +32,25 @@ function maxCoefByDay(tideEvents: TideEvent[]): Record<string, number> {
   return result;
 }
 
-// Premier jour où les 3 seuils sont atteints en même temps (vagues, vent, coefficient).
+// Premier jour, à partir d'aujourd'hui (date de Paris), où les 3 seuils sont atteints
+// en même temps (vagues, vent, coefficient).
 // Retourne null si aucun jour n'est concerné : une seule alerte par vérification.
 export function detectStorm(
   waveData: WaveData,
   windData: WindData,
   tideEvents: TideEvent[],
-  days: number = STORM_CHECK_DAYS
+  days: number = STORM_CHECK_DAYS,
+  today: string = parisDate()
 ): StormDay | null {
   const coefs = maxCoefByDay(tideEvents);
 
-  for (let dayOffset = 0; dayOffset < days; dayOffset++) {
-    const dayKey = `day_${dayOffset}`;
-    const wave = waveData[dayKey];
-    const wind = windData[dayKey];
+  for (let k = 0; k < days; k++) {
+    const date = addDays(today, k);
+    const wave = waveData[date];
+    const wind = windData[date];
     if (!wave || !wind) continue;
 
-    const maxCoef = coefs[wave.date] ?? 0;
+    const maxCoef = coefs[date] ?? 0;
 
     if (
       wave.max >= WAVE_HEIGHT_THRESHOLD &&
@@ -55,7 +58,7 @@ export function detectStorm(
       maxCoef >= TIDE_COEFFICIENT_THRESHOLD
     ) {
       return {
-        date: wave.date,
+        date,
         dateFormatted: wave.dateFormatted,
         waveMax: wave.max,
         windMax: wind.max,

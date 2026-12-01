@@ -6,9 +6,10 @@ import {
   getBestSessionFor,
 } from '@/lib/scoring';
 import { sanitizePrefs } from '@/lib/preferences';
+import { parisDate, addDays } from '@/lib/dates';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+// Route dynamique (elle lit la requête) ; les appels externes sont mis en cache
+// dans data-fetcher (pas de force-dynamic : il désactiverait ce cache).
 
 // Lit les préférences passées en JSON dans ?prefs=… (valeurs par défaut sinon)
 function readPrefs(request: NextRequest) {
@@ -22,9 +23,12 @@ function readPrefs(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  // Hors du try : la lecture de la requête signale à Next.js que la route est
+  // dynamique, ce signal ne doit pas être attrapé
+  const prefs = readPrefs(request);
+
   try {
     const days = 4; // Aujourd'hui + 3 prochains jours
-    const prefs = readPrefs(request);
 
     // Récupérer toutes les données
     const { waveData, windData, weatherData, sunTimes, tideEvents } =
@@ -45,9 +49,7 @@ export async function GET(request: NextRequest) {
 
     // Meilleure session de demain parmi celles qui respectent ses critères
     // (le score minimum ne vaut que pour les alertes)
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowStr = tomorrow.toISOString().split('T')[0];
+    const tomorrowStr = addDays(parisDate(), 1);
     const tomorrowSessions = scores[tomorrowStr]?.sessions || [];
     const { preferredSessions, minWaveHeight, maxWindSpeed } = prefs;
     const bestTomorrow = getBestSessionFor(tomorrowSessions, {

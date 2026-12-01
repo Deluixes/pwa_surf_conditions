@@ -321,9 +321,8 @@ function getSessionAverages(
   waveData: WaveData,
   windData: WindData
 ): { waveAvg: number; periodAvg: number; windAvg: number; windDir: number } {
-  const dayKey = `day_${getDayOffset(session.date)}`;
-  const waves = waveData[dayKey];
-  const wind = windData[dayKey];
+  const waves = waveData[session.date];
+  const wind = windData[session.date];
 
   if (!waves || !wind) {
     return { waveAvg: 0, periodAvg: 0, windAvg: 0, windDir: 0 };
@@ -369,15 +368,6 @@ function getSessionAverages(
   };
 }
 
-// Calculer l'offset du jour
-function getDayOffset(dateStr: string): number {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(dateStr);
-  target.setHours(0, 0, 0, 0);
-  return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-}
-
 // Calculer le score global d'une session
 export function calculateSessionScore(
   session: Session,
@@ -388,8 +378,7 @@ export function calculateSessionScore(
   weights: ScoringWeights = DEFAULT_WEIGHTS
 ): SessionScore {
   const { waveAvg, periodAvg, windAvg, windDir } = getSessionAverages(session, waveData, windData);
-  const dayKey = `day_${getDayOffset(session.date)}`;
-  const weather = weatherData[dayKey];
+  const weather = weatherData[session.date];
 
   const waveResult = calculateWaveScore(waveAvg);
   const periodResult = calculatePeriodScore(periodAvg);
@@ -463,13 +452,12 @@ export function calculateAllSessionScores(
 
   sessions.forEach((session) => {
     const dateStr = session.date;
-    const dayKey = `day_${getDayOffset(dateStr)}`;
     const tideCoef = coefByDay[dateStr] || 70;
 
     const score = calculateSessionScore(session, waveData, windData, weatherData, tideCoef, weights);
 
     if (!result[dateStr]) {
-      const waveDay = waveData[dayKey];
+      const waveDay = waveData[dateStr];
       result[dateStr] = {
         date: dateStr,
         dateFormatted: waveDay?.dateFormatted || dateStr,

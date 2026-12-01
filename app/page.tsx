@@ -7,6 +7,7 @@ import ScoreStars from '@/components/ScoreStars';
 import type { DayScores, SessionScore } from '@/lib/scoring';
 import { usePreferences } from '@/hooks/usePreferences';
 import { toNotificationPrefs } from '@/lib/preferences';
+import { parisDate, dayLabel } from '@/lib/dates';
 
 interface ForecastData {
   scores: Record<string, DayScores>;
@@ -48,28 +49,14 @@ export default function Home() {
     fetchData();
   };
 
-  // Trier les jours et inclure aujourd'hui
+  // Jours à partir d'aujourd'hui (date de Paris), triés
+  const today = parisDate();
   const sortedDays = data
     ? Object.values(data.scores)
-        .filter((day) => {
-          const today = new Date().toISOString().split('T')[0];
-          return day.date >= today;
-        })
+        .filter((day) => day.date >= today)
         .sort((a, b) => a.date.localeCompare(b.date))
         .slice(0, 4)
     : [];
-
-  const getDayLabel = (index: number, dateStr: string) => {
-    const today = new Date().toISOString().split('T')[0];
-    if (dateStr === today) return "Aujourd'hui";
-
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    if (dateStr === tomorrow.toISOString().split('T')[0]) return 'Demain';
-
-    if (index === 2) return 'J+2';
-    return 'J+3';
-  };
 
   return (
     <main className="min-h-screen pb-20">
@@ -170,8 +157,8 @@ export default function Home() {
         {/* Forecast data */}
         {!loading && !error && data && (
           <>
-            {sortedDays.map((day, idx) => (
-              <DaySection key={day.date} day={day} label={getDayLabel(idx, day.date)} />
+            {sortedDays.map((day) => (
+              <DaySection key={day.date} day={day} label={dayLabel(day.date, today)} />
             ))}
 
             {sortedDays.length === 0 && (

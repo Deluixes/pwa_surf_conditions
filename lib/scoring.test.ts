@@ -4,6 +4,7 @@ import {
   calculatePeriodScore,
   calculateWindScore,
   calculateSessionScore,
+  calculateAllSessionScores,
   circularMean,
   generateSessions,
   type Session,
@@ -17,21 +18,29 @@ function localToday(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// Jeu de données horaire constant sur la journée
+// Date locale décalée de n jours
+function localDay(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Jeu de données horaire constant sur la journée, indexé par date
 function dayData(opts: {
   height: number;
   period: number;
   windSpeed: number;
   windDirs: number | number[];
   condition?: string;
+  date?: string;
 }) {
-  const date = localToday();
+  const date = opts.date ?? localToday();
   const times = Array.from({ length: 24 }, (_, i) => `${date}T${String(i).padStart(2, '0')}:00`);
   const dirs = times.map((_, i) =>
     Array.isArray(opts.windDirs) ? opts.windDirs[i % opts.windDirs.length] : opts.windDirs
   );
   const waveData: WaveData = {
-    day_0: {
+    [date]: {
       date,
       dateFormatted: 'x',
       heights: times.map(() => opts.height),
@@ -43,7 +52,7 @@ function dayData(opts: {
     },
   };
   const windData: WindData = {
-    day_0: {
+    [date]: {
       date,
       speeds: times.map(() => opts.windSpeed),
       directions: dirs,
@@ -54,7 +63,7 @@ function dayData(opts: {
     },
   };
   const weatherData: WeatherData = {
-    day_0: { date, condition: opts.condition ?? 'partly_cloudy', weatherCode: 2 },
+    [date]: { date, condition: opts.condition ?? 'partly_cloudy', weatherCode: 2 },
   };
   return { date, waveData, windData, weatherData };
 }
@@ -76,6 +85,29 @@ function scoreOf(opts: Parameters<typeof dayData>[0], type = 'montante', coef = 
 }
 
 const GOOD = { height: 1.5, period: 12, windSpeed: 8, windDirs: 90 };
+
+// ---------------------------------------------------------------------------
+// Données indexées par date
+// ---------------------------------------------------------------------------
+
+describe('données indexées par date', () => {
+  it('note une session de demain avec les données de demain', () => {
+    const tomorrow = localDay(1);
+    const d = dayData({ ...GOOD, date: tomorrow });
+    const s = calculateSessionScore(session(tomorrow), d.waveData, d.windData, d.weatherData, 70);
+    expect(s.waveAvg).toBe(1.5);
+    expect(s.sunComment).toBe('Éclaircies');
+  });
+
+  it('regroupe les scores par date avec le libellé du jour', () => {
+    const tomorrow = localDay(1);
+    const d = dayData({ ...GOOD, date: tomorrow });
+    d.waveData[tomorrow].dateFormatted = 'Demain formaté';
+    const r = calculateAllSessionScores([session(tomorrow)], d.waveData, d.windData, d.weatherData, []);
+    expect(r[tomorrow].dateFormatted).toBe('Demain formaté');
+    expect(r[tomorrow].sessions[0].waveAvg).toBe(1.5);
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Comportement conservé (caractérisation)
