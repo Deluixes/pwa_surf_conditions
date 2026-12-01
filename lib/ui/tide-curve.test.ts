@@ -79,6 +79,10 @@ describe('tideChartGeometry', () => {
     expect(geometry()!.nights).toHaveLength(2);
   });
 
+  it("n'ombre rien sans lever ni coucher connus", () => {
+    expect(geometry({ sunriseMin: undefined, sunsetMin: undefined })!.nights).toEqual([]);
+  });
+
   it('gradue toutes les 3 heures', () => {
     expect(geometry()!.ticks.map((t) => t.label)).toEqual(['9h', '12h', '15h', '18h']);
   });
