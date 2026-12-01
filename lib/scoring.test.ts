@@ -3,6 +3,8 @@ import {
   calculateWaveScore,
   calculatePeriodScore,
   calculateWindScore,
+  calculateSunScore,
+  windSector,
   calculateSessionScore,
   calculateAllSessionScores,
   circularMean,
@@ -505,5 +507,59 @@ describe('limite des grosses houles à 3 m', () => {
 
   it('une houle de 2,5 m à 16 s (équivalent 3,16 m) est trop grosse', () => {
     expect(scoreOf({ ...GOOD, height: 2.5, period: 16 }).waveComment).toBe('Trop gros');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Données de session pour l'affichage
+// ---------------------------------------------------------------------------
+
+describe("données de session pour l'affichage", () => {
+  // Créneau 08h25-11h10 avec une météo horaire qui change
+  function displaySession() {
+    const d = dayData({ height: 1.4, period: 11, windSpeed: 10, windDirs: 90 });
+    const hourly = { times: [] as string[], conditions: [] as string[] };
+    const byHour: Record<number, string> = { 8: 'cloudy', 9: 'partly_cloudy', 10: 'sunny', 11: 'sunny', 12: 'rainy' };
+    for (let h = 0; h < 24; h++) {
+      hourly.times.push(`${d.date}T${String(h).padStart(2, '0')}:00`);
+      hourly.conditions.push(byHour[h] ?? 'cloudy');
+    }
+    d.weatherData[d.date].hourly = hourly;
+    const s: Session = {
+      start: new Date(`${d.date}T08:25`),
+      end: new Date(`${d.date}T11:10`),
+      type: 'montante',
+      date: d.date,
+      startStr: '08h25',
+      endStr: '11h10',
+    };
+    return calculateSessionScore(s, d.waveData, d.windData, d.weatherData, 70);
+  }
+
+  it('expose la direction et le score du vent', () => {
+    const s = displaySession();
+    expect(s.windDirection).toBe(90);
+    expect(s.windScore).toBe(Math.round(calculateWindScore(10, 90).score * 10) / 10);
+  });
+
+  it('donne la météo heure par heure du créneau', () => {
+    expect(displaySession().weatherHourly).toEqual([
+      { hour: 8, condition: 'cloudy' },
+      { hour: 9, condition: 'partly_cloudy' },
+      { hour: 10, condition: 'sunny' },
+      { hour: 11, condition: 'sunny' },
+    ]);
+  });
+
+  it('donne la condition dominante, la même que le libellé', () => {
+    const s = displaySession();
+    expect(calculateSunScore(s.weatherCondition!).comment).toBe(s.sunComment);
+  });
+
+  it('windSector garde les secteurs', () => {
+    expect(windSector(90)).toBe('Offshore');
+    expect(windSector(270)).toBe('Onshore');
+    expect(windSector(0)).toBe('Nord');
+    expect(windSector(180)).toBe('Sud');
   });
 });

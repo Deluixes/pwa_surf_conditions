@@ -23,6 +23,7 @@ import {
 } from './config';
 import type { WaveData, WindData, WeatherData, SunTimes, TideEvent } from './data-fetcher';
 import type { ScoringWeights, NotificationPrefs } from './preferences';
+import type { DayTide } from './day-details';
 
 // Types
 export interface Session {
@@ -48,13 +49,27 @@ export interface SessionScore {
   sessionType: string;
   startStr: string;
   endStr: string;
+  // Données d'affichage (absentes des prévisions gardées hors ligne avant la refonte)
+  windDirection?: number; // D'où vient le vent (degrés, 0-359)
+  windScore?: number; // Note du vent (0-10)
+  weatherCondition?: WeatherCondition; // Météo dominante du créneau
+  weatherHourly?: { hour: number; condition: WeatherCondition }[]; // Heure par heure
 }
 
 export interface DayScores {
   date: string;
   dateFormatted: string;
   sessions: SessionScore[];
+  // Données d'affichage du jour (cf. attachDayDetails), absentes des anciennes prévisions
+  tides?: DayTide[];
+  maxCoef?: number | null; // null : inconnu (marées de secours)
+  sunriseMin?: number; // Minutes depuis minuit, heure de Paris
+  sunsetMin?: number;
+  tidesReliable?: boolean;
 }
+
+export type WeatherCondition = 'sunny' | 'partly_cloudy' | 'cloudy' | 'rainy' | 'stormy';
+export type WindSector = 'Offshore' | 'Onshore' | 'Nord' | 'Sud';
 
 // Formater l'heure en "HHhMM"
 function formatTime(date: Date): string {
@@ -267,26 +282,24 @@ function blendedWindScore(speed: number, dir: number): number {
   return on;
 }
 
+// Secteur du vent (d'où il vient) : libellé seulement, le score passe progressivement
+// d'un secteur à l'autre
+export function windSector(direction: number): WindSector {
+  const dir = ((direction % 360) + 360) % 360;
+  if (dir >= OFFSHORE_MIN_DIRECTION && dir <= OFFSHORE_MAX_DIRECTION) return 'Offshore'; // Est
+  if (dir >= ONSHORE_MIN_DIRECTION && dir <= ONSHORE_MAX_DIRECTION) return 'Onshore'; // Ouest
+  // Reste : nord-ouest à nord-est (> 315° ou < 45°) ou sud-est à sud-ouest
+  return dir > ONSHORE_MAX_DIRECTION || dir < OFFSHORE_MIN_DIRECTION ? 'Nord' : 'Sud';
+}
+
 // Calculer le score du vent
 export function calculateWindScore(
   speed: number,
   direction: number
 ): { score: number; comment: string } {
   const dir = ((direction % 360) + 360) % 360;
-
-  // Libellé par secteur ; le score, lui, passe progressivement d'un secteur à l'autre
-  let dirComment: string;
-  if (dir >= OFFSHORE_MIN_DIRECTION && dir <= OFFSHORE_MAX_DIRECTION) {
-    dirComment = 'Offshore'; // Est
-  } else if (dir >= ONSHORE_MIN_DIRECTION && dir <= ONSHORE_MAX_DIRECTION) {
-    dirComment = 'Onshore'; // Ouest
-  } else {
-    // Reste : nord-ouest à nord-est (> 315° ou < 45°) ou sud-est à sud-ouest
-    dirComment = dir > ONSHORE_MAX_DIRECTION || dir < OFFSHORE_MIN_DIRECTION ? 'Nord' : 'Sud';
-  }
-
   const score = blendedWindScore(speed, dir);
-  const comment = speed < 5 ? 'Calme' : `${dirComment} ${Math.round(speed)}km/h`;
+  const comment = speed < 5 ? 'Calme' : `${windSector(dir)} ${Math.round(speed)}km/h`;
   return { score, comment };
 }
 
@@ -367,31 +380,44 @@ function highTideEffect(swell: number, tideHeight: number | undefined): { dead: 
 // Météo de la session : moyenne des notes horaires sur ses heures ; le commentaire
 // est l'état dont la note est la plus proche de cette moyenne (le pire en cas d'égalité).
 // Sans données horaires : météo du jour.
-const SUN_CONDITIONS = ['sunny', 'partly_cloudy', 'cloudy', 'rainy', 'stormy'];
+const SUN_CONDITIONS: WeatherCondition[] = ['sunny', 'partly_cloudy', 'cloudy', 'rainy', 'stormy'];
+
+function asCondition(condition: string | undefined): WeatherCondition {
+  return SUN_CONDITIONS.find((c) => c === condition) ?? 'cloudy';
+}
 
 function sessionSunScore(
   weather: WeatherData[string] | undefined,
   session: Session
-): { score: number; comment: string } {
+): {
+  score: number;
+  comment: string;
+  condition: WeatherCondition;
+  hourly: { hour: number; condition: WeatherCondition }[];
+} {
   const hourly = weather?.hourly;
   const startHour = session.start.getHours();
   const endHour = session.end.getHours();
-  const scores: number[] = [];
+  const hours: { hour: number; condition: WeatherCondition }[] = [];
   hourly?.times.forEach((time, i) => {
     const hour = new Date(time).getHours();
     if (hour >= startHour && hour <= endHour) {
-      scores.push(calculateSunScore(hourly.conditions[i]).score);
+      hours.push({ hour, condition: asCondition(hourly.conditions[i]) });
     }
   });
-  if (scores.length === 0) return calculateSunScore(weather?.condition || 'cloudy');
-
-  const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
-  let best = calculateSunScore(SUN_CONDITIONS[0]);
-  for (const condition of SUN_CONDITIONS) {
-    const r = calculateSunScore(condition);
-    if (Math.abs(r.score - avg) <= Math.abs(best.score - avg)) best = r;
+  if (hours.length === 0) {
+    const condition = asCondition(weather?.condition);
+    return { ...calculateSunScore(condition), condition, hourly: [] };
   }
-  return { score: avg, comment: best.comment };
+
+  const scores = hours.map((h) => calculateSunScore(h.condition).score);
+  const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+  let best = SUN_CONDITIONS[0];
+  for (const condition of SUN_CONDITIONS) {
+    const diff = Math.abs(calculateSunScore(condition).score - avg);
+    if (diff <= Math.abs(calculateSunScore(best).score - avg)) best = condition;
+  }
+  return { score: avg, comment: calculateSunScore(best).comment, condition: best, hourly: hours };
 }
 
 // Estimer le coefficient de marée depuis la hauteur
@@ -520,6 +546,10 @@ export function calculateSessionScore(
     sessionType: session.type,
     startStr: session.startStr,
     endStr: session.endStr,
+    windDirection: windDir,
+    windScore: Math.round(windResult.score * 10) / 10,
+    weatherCondition: sunResult.condition,
+    weatherHourly: sunResult.hourly,
   };
 }
 

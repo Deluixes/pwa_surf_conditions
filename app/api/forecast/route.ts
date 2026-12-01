@@ -6,6 +6,7 @@ import {
   getBestSessionFor,
 } from '@/lib/scoring';
 import { sanitizePrefs } from '@/lib/preferences';
+import { attachDayDetails } from '@/lib/day-details';
 import { parisDate, addDays } from '@/lib/dates';
 
 // Route dynamique (elle lit la requête) ; les appels externes sont mis en cache
@@ -37,14 +38,13 @@ export async function GET(request: NextRequest) {
     // Générer les sessions
     const sessions = generateSessions(tideEvents, sunTimes);
 
-    // Calculer les scores avec les poids de l'utilisateur
-    const scores = calculateAllSessionScores(
-      sessions,
-      waveData,
-      windData,
-      weatherData,
+    // Scores avec les poids de l'utilisateur, plus les données d'affichage du jour
+    // (marées, coefficient, lever et coucher du soleil)
+    const scores = attachDayDetails(
+      calculateAllSessionScores(sessions, waveData, windData, weatherData, tideEvents, prefs.weights),
       tideEvents,
-      prefs.weights
+      sunTimes,
+      tidesSource === 'maree.info'
     );
 
     // Meilleure session de demain parmi celles qui respectent ses critères
