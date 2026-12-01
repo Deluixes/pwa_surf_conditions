@@ -49,6 +49,7 @@ function dayData(opts: {
       max: opts.height,
       avg: opts.height,
       periodAvg: opts.period,
+      seaMax: opts.height,
     },
   };
   const windData: WindData = {
@@ -60,6 +61,7 @@ function dayData(opts: {
       max: opts.windSpeed,
       avg: opts.windSpeed,
       avgDirection: 0,
+      gustMax: opts.windSpeed,
     },
   };
   const weatherData: WeatherData = {

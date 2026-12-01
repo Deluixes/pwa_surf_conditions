@@ -1,5 +1,6 @@
 import webpush from 'web-push';
 import { isExpiredPushStatus } from './push-subscriptions';
+import type { StormDay } from './storm';
 
 // Configuration VAPID
 // Ces clés doivent être générées une fois et stockées en variables d'environnement
@@ -99,20 +100,18 @@ export function formatSurfNotification(bestSession: {
   };
 }
 
+type SurfSession = Parameters<typeof formatSurfNotification>[0];
+
 // Formater l'alerte tempête (tag distinct : ne remplace pas la notification surf du jour)
-export function formatStormNotification(storm: {
-  dateFormatted: string;
-  waveMax: number;
-  windMax: number;
-  maxCoef: number;
-}): NotificationPayload {
+export function formatStormNotification(storm: StormDay): NotificationPayload {
+  const coef = storm.maxCoef === null ? 'coef inconnu' : `coef ${storm.maxCoef}`;
   return {
     title: `⚠️ ALERTE TEMPÊTE - ${storm.dateFormatted}`,
     body:
       `Conditions dangereuses prévues ! ` +
       `🌊 ${storm.waveMax.toFixed(1)}m | ` +
-      `💨 ${Math.round(storm.windMax)} km/h | ` +
-      `🌙 coef ${storm.maxCoef}`,
+      `💨 ${Math.round(storm.windMax)} km/h (rafales ${Math.round(storm.gustMax)}) | ` +
+      `🌙 ${coef}`,
     icon: '/icons/icon-192.svg',
     badge: '/icons/icon-192.svg',
     tag: 'storm-alert',
@@ -121,4 +120,21 @@ export function formatStormNotification(storm: {
       url: '/',
     },
   };
+}
+
+// Notifications d'un abonné : l'alerte tempête d'abord, puis la meilleure session de
+// demain. Sur des marées de secours, les sessions sont fictives : pas de notification surf.
+export function planNotifications({
+  storm,
+  bestSession,
+  tidesReliable,
+}: {
+  storm: StormDay | null;
+  bestSession: SurfSession | null;
+  tidesReliable: boolean;
+}): NotificationPayload[] {
+  const notifications: NotificationPayload[] = [];
+  if (storm) notifications.push(formatStormNotification(storm));
+  if (bestSession && tidesReliable) notifications.push(formatSurfNotification(bestSession));
+  return notifications;
 }

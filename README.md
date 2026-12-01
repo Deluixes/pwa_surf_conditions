@@ -7,7 +7,8 @@ Application web progressive (PWA) affichant les prévisions de surf pour Capbret
 - Prévisions surf sur 3 jours (vagues, vent, marées)
 - Scoring intelligent des sessions de surf, pondéré selon les préférences de chacun
 - Notifications push quotidiennes, seulement si une session de demain atteint les critères de l'abonné (types de session, vagues min, vent max, score min)
-- Alerte tempête (vagues ≥ 3 m, vent ≥ 30 km/h et coefficient ≥ 90 le même jour, sur 3 jours)
+- Alerte tempête (mer totale ≥ 3 m, vent moyen ≥ 30 km/h ou rafales ≥ 60 km/h, et coefficient ≥ 90 le même jour, sur 3 jours ; si maree.info est illisible, coefficient inconnu : alerte sur la mer et le vent seuls)
+- Bandeau d’avertissement quand les horaires de marée sont indisponibles (sessions estimées, alertes surf suspendues)
 - Mode hors-ligne
 - Installable sur mobile
 

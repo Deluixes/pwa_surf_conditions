@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
     const days = 4; // Aujourd'hui + 3 prochains jours
 
     // Récupérer toutes les données
-    const { waveData, windData, weatherData, sunTimes, tideEvents } =
+    const { waveData, windData, weatherData, sunTimes, tideEvents, tidesSource } =
       await getAllForecastData(days);
 
     // Générer les sessions
@@ -61,6 +61,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       scores,
       bestTomorrow,
+      tidesSource, // 'fallback' : marées types, sessions non fiables
       updatedAt: new Date().toISOString(),
     });
   } catch (error) {

@@ -31,6 +31,7 @@ export interface WaveData {
     max: number;
     avg: number;
     periodAvg: number;
+    seaMax: number; // Hauteur max de la mer totale (houle + mer du vent)
   };
 }
 
@@ -43,6 +44,7 @@ export interface WindData {
     max: number;
     avg: number;
     avgDirection: number;
+    gustMax: number; // Rafale max
   };
 }
 
@@ -94,6 +96,7 @@ export function parseMarine(json: OpenMeteoJson): WaveData {
   const times = strings(json.hourly?.time);
   const heights = json.hourly?.swell_wave_height ?? [];
   const periods = json.hourly?.swell_wave_period ?? [];
+  const seas = json.hourly?.wave_height ?? [];
   const result: WaveData = {};
 
   times.forEach((time, i) => {
@@ -107,7 +110,11 @@ export function parseMarine(json: OpenMeteoJson): WaveData {
       max: 0,
       avg: 0,
       periodAvg: 0,
+      seaMax: 0,
     });
+    const sea = seas[i];
+    if (isNum(sea) && sea > day.seaMax) day.seaMax = sea;
+
     const h = heights[i];
     const p = periods[i];
     if (!isNum(h) || !isNum(p)) return;
@@ -143,6 +150,7 @@ export function parseForecast(json: OpenMeteoJson): {
   const times = strings(json.hourly?.time);
   const speeds = json.hourly?.wind_speed_10m ?? [];
   const directions = json.hourly?.wind_direction_10m ?? [];
+  const gusts = json.hourly?.wind_gusts_10m ?? [];
 
   times.forEach((time, i) => {
     const date = time.slice(0, 10);
@@ -154,7 +162,11 @@ export function parseForecast(json: OpenMeteoJson): {
       max: 0,
       avg: 0,
       avgDirection: 0,
+      gustMax: 0,
     });
+    const g = gusts[i];
+    if (isNum(g) && g > day.gustMax) day.gustMax = g;
+
     const s = speeds[i];
     const d = directions[i];
     if (!isNum(s) || !isNum(d)) return;
@@ -261,18 +273,24 @@ const commonParams = (days: number) =>
   `latitude=${LATITUDE}&longitude=${LONGITUDE}&forecast_days=${days}&timezone=${encodeURIComponent(TIMEZONE)}`;
 
 export async function getWaveData(days: number = 4): Promise<WaveData> {
-  const url = `${OPEN_METEO_MARINE_URL}?${commonParams(days)}&hourly=swell_wave_height,swell_wave_period`;
+  const url = `${OPEN_METEO_MARINE_URL}?${commonParams(days)}&hourly=swell_wave_height,swell_wave_period,wave_height`;
   return parseMarine(await fetchJson(url, 'vagues'));
 }
 
 export async function getForecastData(days: number = 4) {
   const url =
     `${OPEN_METEO_WEATHER_URL}?${commonParams(days)}` +
-    `&hourly=wind_speed_10m,wind_direction_10m&daily=weather_code,sunrise,sunset`;
+    `&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=weather_code,sunrise,sunset`;
   return parseForecast(await fetchJson(url, 'météo'));
 }
 
-export async function getTideData(days: number = 4, today: string = parisDate()): Promise<TideEvent[]> {
+// Origine des marées : relevé réel, ou marées types quand maree.info est inexploitable
+export type TideSource = 'maree.info' | 'fallback';
+
+export async function getTideData(
+  days: number = 4,
+  today: string = parisDate()
+): Promise<{ events: TideEvent[]; source: TideSource }> {
   try {
     const response = await fetch(MAREE_INFO_URL, {
       headers: {
@@ -288,16 +306,16 @@ export async function getTideData(days: number = 4, today: string = parisDate())
     // Relevé inexploitable (page modifiée, blocage…) : marées de secours
     if (events.length < 4) {
       console.error('[marées] Relevé maree.info inexploitable :', events.length, 'marée(s) lue(s)');
-      return generateDefaultTides(days, today);
+      return { events: generateDefaultTides(days, today), source: 'fallback' };
     }
-    return events;
+    return { events, source: 'maree.info' };
   } catch (error) {
     console.error('Erreur scraping maree.info:', error);
-    return generateDefaultTides(days, today);
+    return { events: generateDefaultTides(days, today), source: 'fallback' };
   }
 }
 
-// Générer des marées par défaut (fallback)
+// Marées types (secours) : horaires fictifs, sans coefficient (inconnu)
 function generateDefaultTides(days: number, today: string): TideEvent[] {
   const events: TideEvent[] = [];
   const tides = [
@@ -323,7 +341,7 @@ function generateDefaultTides(days: number, today: string): TideEvent[] {
 
 // Récupérer toutes les données
 export async function getAllForecastData(days: number = 4) {
-  const [waveData, { windData, weatherData, sunTimes }, tideEvents] = await Promise.all([
+  const [waveData, { windData, weatherData, sunTimes }, tides] = await Promise.all([
     getWaveData(days),
     getForecastData(days),
     getTideData(days),
@@ -334,6 +352,7 @@ export async function getAllForecastData(days: number = 4) {
     windData,
     weatherData,
     sunTimes,
-    tideEvents,
+    tideEvents: tides.events,
+    tidesSource: tides.source,
   };
 }

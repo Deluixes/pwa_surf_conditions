@@ -7,12 +7,7 @@ import {
   getBestSessionFor,
   type DayScores,
 } from '@/lib/scoring';
-import {
-  sendPushNotification,
-  formatSurfNotification,
-  formatStormNotification,
-  type NotificationPayload,
-} from '@/lib/notifications';
+import { sendPushNotification, planNotifications } from '@/lib/notifications';
 import { detectStorm } from '@/lib/storm';
 import { isCronAuthorized } from '@/lib/cron-auth';
 import { parseStoredRecord, SUBSCRIPTIONS_SET, type StoredRecord } from '@/lib/push-subscriptions';
@@ -37,8 +32,15 @@ export async function GET(request: NextRequest) {
 
   try {
     // Récupérer les prévisions
-    const { waveData, windData, weatherData, sunTimes, tideEvents } =
+    const { waveData, windData, weatherData, sunTimes, tideEvents, tidesSource } =
       await getAllForecastData(4);
+
+    // Marées de secours : sessions fictives (pas de notification surf) et
+    // coefficient inconnu (l'alerte tempête ne tient qu'aux vagues et au vent)
+    const tidesReliable = tidesSource === 'maree.info';
+    if (!tidesReliable) {
+      console.error('[cron] Marées de secours : notifications surf suspendues, coefficient inconnu');
+    }
 
     const sessions = generateSessions(tideEvents, sunTimes);
 
@@ -56,7 +58,7 @@ export async function GET(request: NextRequest) {
 
     const tomorrowStr = addDays(parisDate(), 1);
 
-    // Alerte tempête : vagues, vent et coefficient au-dessus des seuils le même jour.
+    // Alerte tempête : mer, vent (ou rafales) et coefficient au-dessus des seuils le même jour.
     // Envoyée à tous les abonnés, quelles que soient leurs préférences.
     const storm = detectStorm(waveData, windData, tideEvents);
 
@@ -94,15 +96,12 @@ export async function GET(request: NextRequest) {
 
     await Promise.all(
       targets.map(async ({ key, record }) => {
-        const notifications: NotificationPayload[] = [];
-        if (storm) notifications.push(formatStormNotification(storm));
-
         const tomorrowSessions = scoresFor(record.prefs.weights)[tomorrowStr]?.sessions || [];
         const best = getBestSessionFor(tomorrowSessions, record.prefs);
-        if (best) notifications.push(formatSurfNotification(best));
+        const notifications = planNotifications({ storm, bestSession: best, tidesReliable });
 
         if (notifications.length === 0) {
-          skipped++; // Rien qui atteigne les critères de l'abonné : pas de notification
+          skipped++; // Rien à signaler à cet abonné
           return;
         }
 
@@ -136,11 +135,13 @@ export async function GET(request: NextRequest) {
         skipped,
         cleaned: deadKeys.length,
       },
+      tidesSource,
       storm: storm
         ? {
             date: storm.date,
             waveMax: storm.waveMax,
             windMax: storm.windMax,
+            gustMax: storm.gustMax,
             maxCoef: storm.maxCoef,
           }
         : null,

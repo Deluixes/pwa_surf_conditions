@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { parseMarine, parseForecast, parseTides } from './data-fetcher';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { parseMarine, parseForecast, parseTides, getTideData } from './data-fetcher';
 
 describe('parseMarine', () => {
   const json = {
@@ -127,5 +127,65 @@ describe('parseTides', () => {
     const events = parseTides(page(ROW_02, ROW_01), '2026-12-01', 2);
     const times = events.map((e) => e.time.getTime());
     expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+});
+
+describe('mer totale et rafales', () => {
+  it('donne le maximum de la mer totale, indépendamment des trous de la houle', () => {
+    const r = parseMarine({
+      hourly: {
+        time: ['2026-12-01T10:00', '2026-12-01T11:00', '2026-12-01T12:00'],
+        swell_wave_height: [1.0, null, 1.2],
+        swell_wave_period: [10, 10, 10],
+        wave_height: [1.5, 3.4, null],
+      },
+    });
+    expect(r['2026-12-01'].seaMax).toBe(3.4);
+  });
+
+  it('donne le maximum des rafales', () => {
+    const { windData } = parseForecast({
+      hourly: {
+        time: ['2026-12-01T10:00', '2026-12-01T11:00'],
+        wind_speed_10m: [20, 25],
+        wind_direction_10m: [270, 270],
+        wind_gusts_10m: [45, null],
+      },
+      daily: {},
+    });
+    expect(windData['2026-12-01'].gustMax).toBe(45);
+  });
+});
+
+describe('getTideData : source des marées', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const stubFetch = (impl: () => Promise<Response>) => vi.stubGlobal('fetch', vi.fn(impl));
+
+  it('indique maree.info quand le relevé est exploitable', async () => {
+    stubFetch(async () => new Response(page(ROW_01, ROW_02)));
+    const r = await getTideData(2, '2026-12-01');
+    expect(r.source).toBe('maree.info');
+    expect(r.events).toHaveLength(8);
+  });
+
+  it('bascule sur des marées de secours, sans coefficient, si maree.info est injoignable', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    stubFetch(async () => {
+      throw new Error('réseau');
+    });
+    const r = await getTideData(2, '2026-12-01');
+    expect(r.source).toBe('fallback');
+    expect(r.events.length).toBeGreaterThan(0);
+    expect(r.events.every((e) => e.coefficient === undefined)).toBe(true);
+  });
+
+  it('bascule sur des marées de secours si la page ne contient plus de marées', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    stubFetch(async () => new Response('<html>page modifiée</html>'));
+    expect((await getTideData(2, '2026-12-01')).source).toBe('fallback');
   });
 });

@@ -12,6 +12,7 @@ import { parisDate, dayLabel } from '@/lib/dates';
 interface ForecastData {
   scores: Record<string, DayScores>;
   bestTomorrow: SessionScore | null;
+  tidesSource?: 'maree.info' | 'fallback';
 }
 
 export default function Home() {
@@ -157,6 +158,20 @@ export default function Home() {
         {/* Forecast data */}
         {!loading && !error && data && (
           <>
+            {data.tidesSource === 'fallback' && (
+              <div
+                role="alert"
+                className="mb-4 bg-amber-900/30 border border-amber-500/30 rounded-xl p-4 text-sm text-amber-200"
+              >
+                <p className="font-semibold mb-1">⚠️ Horaires de marée indisponibles</p>
+                <p className="text-amber-200/80">
+                  maree.info n&apos;a pas pu être lu : les sessions ci-dessous reposent sur des
+                  marées types et ne sont pas fiables. Les alertes surf sont suspendues ;
+                  l&apos;alerte tempête reste active sans le coefficient de marée.
+                </p>
+              </div>
+            )}
+
             {sortedDays.map((day) => (
               <DaySection key={day.date} day={day} label={dayLabel(day.date, today)} />
             ))}

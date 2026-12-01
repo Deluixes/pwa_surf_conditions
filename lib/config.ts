@@ -8,7 +8,8 @@ export const TIMEZONE = 'Europe/Paris';
 // Seuils alertes tempête
 export const TIDE_COEFFICIENT_THRESHOLD = 90;
 export const WAVE_HEIGHT_THRESHOLD = 3.0;
-export const WIND_SPEED_THRESHOLD = 30.0;
+export const WIND_SPEED_THRESHOLD = 30.0; // Vent moyen (km/h)
+export const WIND_GUST_THRESHOLD = 60.0; // Rafales (km/h) : seuil atteint par l'un OU l'autre
 
 // Plage de vagues valides pour le scoring
 export const WAVE_MIN_VALID = 0.4;
