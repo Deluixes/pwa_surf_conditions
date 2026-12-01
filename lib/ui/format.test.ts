@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { scoreTone, formatScore, formatMinutes, bestSessionIndex, waveSubline, periodLabel, TONE_COLORS } from './format';
+import {
+  scoreTone,
+  formatScore,
+  formatMinutes,
+  bestSessionIndex,
+  daySessionsKey,
+  waveSubline,
+  periodLabel,
+  TONE_COLORS,
+} from './format';
 import type { SessionScore } from '../scoring';
 
 describe('scoreTone', () => {
@@ -38,6 +47,31 @@ describe('bestSessionIndex', () => {
   });
   it('prend la première en cas d\'égalité', () => {
     expect(bestSessionIndex([s(6), s(8), s(8)])).toBe(1);
+  });
+});
+
+describe('daySessionsKey', () => {
+  const s = (startStr: string, endStr: string, globalScore: number) =>
+    ({ startStr, endStr, globalScore }) as SessionScore;
+  const day = (sessions: SessionScore[]) => ({ date: '2026-12-02', sessions });
+
+  it('reste la même tant que les sessions ne changent pas', () => {
+    expect(daySessionsKey(day([s('08h25', '11h10', 8), s('14h00', '16h30', 6)]))).toBe(
+      daySessionsKey(day([s('08h25', '11h10', 8), s('14h00', '16h30', 6)]))
+    );
+  });
+
+  it('change avec un créneau, un score ou le nombre de sessions', () => {
+    const base = daySessionsKey(day([s('08h25', '11h10', 8), s('14h00', '16h30', 6)]));
+    expect(daySessionsKey(day([s('08h40', '11h10', 8), s('14h00', '16h30', 6)]))).not.toBe(base);
+    expect(daySessionsKey(day([s('08h25', '11h10', 6), s('14h00', '16h30', 8)]))).not.toBe(base);
+    expect(daySessionsKey(day([s('08h25', '11h10', 8)]))).not.toBe(base);
+  });
+
+  it('distingue les jours', () => {
+    expect(daySessionsKey({ date: '2026-12-02', sessions: [] })).not.toBe(
+      daySessionsKey({ date: '2026-12-03', sessions: [] })
+    );
   });
 });
 

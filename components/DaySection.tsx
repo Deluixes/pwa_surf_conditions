@@ -13,7 +13,9 @@ interface DaySectionProps {
 }
 
 export default function DaySection({ day, label }: DaySectionProps) {
-  // La meilleure session du jour est dépliée ; un appui déplie ou replie les autres
+  // La meilleure session du jour est dépliée ; un appui déplie ou replie les autres.
+  // Indexé par position : la page remonte le composant quand les sessions changent
+  // (clé daySessionsKey), l'état repart alors de la meilleure session.
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set([bestSessionIndex(day.sessions)]));
   const toggle = (i: number) =>
     setExpanded((prev) => {

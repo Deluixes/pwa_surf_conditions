@@ -8,6 +8,7 @@ import { GearIcon, RefreshIcon } from '@/components/icons';
 import { usePreferences } from '@/hooks/usePreferences';
 import { toNotificationPrefs } from '@/lib/preferences';
 import { parisDate, dayLabel } from '@/lib/dates';
+import { daySessionsKey } from '@/lib/ui/format';
 import {
   saveForecast,
   loadForecast,
@@ -157,7 +158,7 @@ export default function Home() {
             )}
 
             {sortedDays.map((day) => (
-              <DaySection key={day.date} day={day} label={dayLabel(day.date, today)} />
+              <DaySection key={daySessionsKey(day)} day={day} label={dayLabel(day.date, today)} />
             ))}
 
             {sortedDays.length === 0 && (

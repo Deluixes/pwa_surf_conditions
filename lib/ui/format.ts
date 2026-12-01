@@ -40,6 +40,16 @@ export function bestSessionIndex(sessions: Pick<SessionScore, 'globalScore'>[]):
   return best;
 }
 
+// Clé React d'un jour : change dès qu'un créneau ou un score change (« Actualiser »,
+// nouvelles préférences). Les cartes dépliées, indexées par position, repartent alors
+// de la meilleure session au lieu de garder des positions qui ne désignent plus rien.
+export function daySessionsKey(day: {
+  date: string;
+  sessions: Pick<SessionScore, 'startStr' | 'endStr' | 'globalScore'>[];
+}): string {
+  return [day.date, ...day.sessions.map((s) => `${s.startStr}-${s.endStr}:${s.globalScore}`)].join('|');
+}
+
 // Sous-ligne de la case houle : le commentaire quand il explique un score plafonné
 // (« Trop petit », « Trop gros », « Trop petit pour la marée haute »), l'énergie sinon
 export function waveSubline(
