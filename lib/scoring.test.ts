@@ -285,6 +285,36 @@ describe('calculateWindScore', () => {
   });
 });
 
+describe('calculateWindScore : transitions entre secteurs', () => {
+  const at = (dir: number, speed = 15) => calculateWindScore(speed, dir).score;
+
+  it.each([
+    [44, 46],
+    [134, 136],
+    [224, 226],
+    [314, 316],
+  ])('ne saute pas entre %i° et %i°', (a, b) => {
+    for (const speed of [8, 15, 25]) {
+      expect(Math.abs(at(a, speed) - at(b, speed))).toBeLessThan(0.5);
+    }
+  });
+
+  it('garde les courbes pures au cœur des secteurs', () => {
+    // Plein est (offshore), plein ouest (onshore), plein nord et plein sud (side-shore)
+    expect(at(90)).toBe(10);
+    expect(at(270)).toBeCloseTo(3);
+    expect(at(0)).toBeCloseTo(5);
+    expect(at(180)).toBeCloseTo(5);
+  });
+
+  it('progresse sans à-coup de l\'est vers l\'ouest', () => {
+    const scores = [90, 120, 150, 180, 210, 240, 270].map((d) => at(d));
+    for (let i = 1; i < scores.length; i++) {
+      expect(scores[i]).toBeLessThanOrEqual(scores[i - 1]);
+    }
+  });
+});
+
 describe('circularMean', () => {
   it('fait la moyenne de 350° et 10° vers le nord, pas le sud', () => {
     expect(circularMean([350, 10])).toBeCloseTo(0);

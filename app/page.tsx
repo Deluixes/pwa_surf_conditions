@@ -4,22 +4,23 @@ import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import DaySection from '@/components/DaySection';
 import ScoreStars from '@/components/ScoreStars';
-import type { DayScores, SessionScore } from '@/lib/scoring';
 import { usePreferences } from '@/hooks/usePreferences';
 import { toNotificationPrefs } from '@/lib/preferences';
 import { parisDate, dayLabel } from '@/lib/dates';
-
-interface ForecastData {
-  scores: Record<string, DayScores>;
-  bestTomorrow: SessionScore | null;
-  tidesSource?: 'maree.info' | 'fallback';
-}
+import {
+  saveForecast,
+  loadForecast,
+  formatUpdatedAt,
+  type ForecastResponse,
+} from '@/lib/forecast-cache';
 
 export default function Home() {
-  const [data, setData] = useState<ForecastData | null>(null);
+  const [data, setData] = useState<ForecastResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Prévision affichée = dernière gardée dans le navigateur (réseau indisponible)
+  const [fromCache, setFromCache] = useState(false);
   const { preferences, loaded } = usePreferences();
 
   // Les scores sont calculés avec les poids et critères de l'utilisateur
@@ -28,12 +29,22 @@ export default function Home() {
       const prefs = encodeURIComponent(JSON.stringify(toNotificationPrefs(preferences)));
       const res = await fetch(`/api/forecast?prefs=${prefs}`);
       if (!res.ok) throw new Error('Erreur de chargement');
-      const json = await res.json();
+      const json: ForecastResponse = await res.json();
       setData(json);
+      setFromCache(false);
       setError(null);
+      saveForecast(localStorage, json);
     } catch (err) {
-      setError('Impossible de charger les prévisions');
       console.error(err);
+      // Hors ligne ou serveur indisponible : dernière prévision connue, si elle existe
+      const cached = loadForecast(localStorage);
+      if (cached) {
+        setData(cached);
+        setFromCache(true);
+        setError(null);
+      } else {
+        setError('Impossible de charger les prévisions');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -158,6 +169,19 @@ export default function Home() {
         {/* Forecast data */}
         {!loading && !error && data && (
           <>
+            {fromCache && (
+              <div
+                role="status"
+                className="mb-4 bg-white/5 border border-white/15 rounded-xl p-4 text-sm text-white/80"
+              >
+                <p className="font-semibold mb-1">📴 Hors ligne</p>
+                <p className="text-white/60">
+                  Dernières prévisions reçues le {formatUpdatedAt(data.updatedAt)}.
+                  Touchez « Actualiser » une fois la connexion revenue.
+                </p>
+              </div>
+            )}
+
             {data.tidesSource === 'fallback' && (
               <div
                 role="alert"

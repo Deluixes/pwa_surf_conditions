@@ -228,6 +228,35 @@ const WIND_CURVES: Record<'offshore' | 'onshore' | 'cross', [number, number][]> 
   cross: [[0, 10], [3, 10], [10, 8], [15, 5], [20, 3], [25, 0]],
 };
 
+// Direction offshore de référence : milieu du secteur offshore (plein est)
+const OFFSHORE_CENTER = (OFFSHORE_MIN_DIRECTION + OFFSHORE_MAX_DIRECTION) / 2;
+// Demi-largeur du secteur offshore (et onshore) : 45°
+const SECTOR_HALF_WIDTH = (OFFSHORE_MAX_DIRECTION - OFFSHORE_MIN_DIRECTION) / 2;
+
+// Score du vent selon la vitesse et l'écart angulaire au plein offshore (0 à 180°) :
+// courbe pure au cœur des secteurs (offshore jusqu'à 45°, side-shore à 90°,
+// onshore à partir de 135°), mélange linéaire entre les deux : pas de saut aux frontières.
+function blendedWindScore(speed: number, dir: number): number {
+  const raw = Math.abs(dir - OFFSHORE_CENTER) % 360;
+  const gap = raw > 180 ? 360 - raw : raw;
+  const off = interpolate(speed, WIND_CURVES.offshore);
+  const cross = interpolate(speed, WIND_CURVES.cross);
+  const on = interpolate(speed, WIND_CURVES.onshore);
+  const crossCenter = 2 * SECTOR_HALF_WIDTH; // 90°
+  const onStart = 3 * SECTOR_HALF_WIDTH; // 135°
+
+  if (gap <= SECTOR_HALF_WIDTH) return off;
+  if (gap < crossCenter) {
+    const t = (gap - SECTOR_HALF_WIDTH) / SECTOR_HALF_WIDTH;
+    return off + t * (cross - off);
+  }
+  if (gap < onStart) {
+    const t = (gap - crossCenter) / SECTOR_HALF_WIDTH;
+    return cross + t * (on - cross);
+  }
+  return on;
+}
+
 // Calculer le score du vent
 export function calculateWindScore(
   speed: number,
@@ -235,21 +264,18 @@ export function calculateWindScore(
 ): { score: number; comment: string } {
   const dir = ((direction % 360) + 360) % 360;
 
-  let sector: keyof typeof WIND_CURVES;
+  // Libellé par secteur ; le score, lui, passe progressivement d'un secteur à l'autre
   let dirComment: string;
   if (dir >= OFFSHORE_MIN_DIRECTION && dir <= OFFSHORE_MAX_DIRECTION) {
-    sector = 'offshore'; // Est
-    dirComment = 'Offshore';
+    dirComment = 'Offshore'; // Est
   } else if (dir >= ONSHORE_MIN_DIRECTION && dir <= ONSHORE_MAX_DIRECTION) {
-    sector = 'onshore'; // Ouest
-    dirComment = 'Onshore';
+    dirComment = 'Onshore'; // Ouest
   } else {
-    sector = 'cross';
     // Reste : nord-ouest à nord-est (> 315° ou < 45°) ou sud-est à sud-ouest
     dirComment = dir > ONSHORE_MAX_DIRECTION || dir < OFFSHORE_MIN_DIRECTION ? 'Nord' : 'Sud';
   }
 
-  const score = interpolate(speed, WIND_CURVES[sector]);
+  const score = blendedWindScore(speed, dir);
   const comment = speed < 5 ? 'Calme' : `${dirComment} ${Math.round(speed)}km/h`;
   return { score, comment };
 }
