@@ -1,4 +1,5 @@
 import webpush from 'web-push';
+import { isExpiredPushStatus } from './push-subscriptions';
 
 // Configuration VAPID
 // Ces clés doivent être générées une fois et stockées en variables d'environnement
@@ -62,56 +63,25 @@ export async function sendPushNotification(
     );
     return { success: true };
   } catch (error: unknown) {
-    const err = error as { statusCode?: number };
-    if (err.statusCode === 410) {
-      // Subscription expirée, à supprimer
+    const statusCode = (error as { statusCode?: number }).statusCode;
+    if (isExpiredPushStatus(statusCode)) {
+      // Abonnement mort (404/410), à supprimer
       return { success: false, expired: true };
     }
+    console.error('[notifications] Échec envoi push, statut', statusCode ?? 'inconnu');
     return { success: false };
   }
 }
 
-// Envoyer à plusieurs subscriptions
-export async function sendPushToAll(
-  subscriptions: PushSubscription[],
-  payload: NotificationPayload
-): Promise<{ success: number; failed: number; expiredEndpoints: string[] }> {
-  const results = await Promise.all(
-    subscriptions.map(async (sub) => ({
-      endpoint: sub.endpoint,
-      result: await sendPushNotification(sub, payload),
-    }))
-  );
-
-  return {
-    success: results.filter((r) => r.result.success).length,
-    failed: results.filter((r) => !r.result.success).length,
-    expiredEndpoints: results
-      .filter((r) => r.result.expired)
-      .map((r) => r.endpoint),
-  };
-}
-
-// Formater le message de notification surf
-export function formatSurfNotification(
-  bestSession: {
-    startStr: string;
-    endStr: string;
-    globalScore: number;
-    waveAvg: number;
-    windComment: string;
-  } | null
-): NotificationPayload {
-  if (!bestSession) {
-    return {
-      title: 'Surf Demain',
-      body: 'Pas de session favorable demain',
-      icon: '/icons/icon-192.svg',
-      badge: '/icons/icon-192.svg',
-      tag: 'surf-daily',
-    };
-  }
-
+// Formater le message de notification surf (appelé seulement si une session
+// atteint les critères de l'abonné)
+export function formatSurfNotification(bestSession: {
+  startStr: string;
+  endStr: string;
+  globalScore: number;
+  waveAvg: number;
+  windComment: string;
+}): NotificationPayload {
   const stars =
     bestSession.globalScore >= 9 ? '⭐⭐⭐⭐' :
     bestSession.globalScore >= 7 ? '⭐⭐⭐' :
@@ -120,8 +90,8 @@ export function formatSurfNotification(
   return {
     title: `Surf Demain: ${stars} ${bestSession.globalScore}/10`,
     body: `${bestSession.startStr}-${bestSession.endStr} | 🌊 ${bestSession.waveAvg}m | ${bestSession.windComment}`,
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
+    icon: '/icons/icon-192.svg',
+    badge: '/icons/icon-192.svg',
     tag: 'surf-daily',
     data: {
       url: '/',

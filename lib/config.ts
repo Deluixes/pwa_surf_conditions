@@ -39,16 +39,6 @@ export const OPEN_METEO_MARINE_URL = 'https://marine-api.open-meteo.com/v1/marin
 export const OPEN_METEO_WEATHER_URL = 'https://api.open-meteo.com/v1/forecast';
 export const MAREE_INFO_URL = 'https://maree.info/82';
 
-// Préférences par défaut
-export const DEFAULT_PREFERENCES = {
-  notificationsEnabled: true,
-  minScore: 5,
-  preferredSessions: ['montante', 'marée haute', 'descendante'],
-  minWaveHeight: 0.4,
-  maxWindSpeed: 30,
-  weights: DEFAULT_WEIGHTS,
-};
-
 // Types de sessions
 export const SESSION_TYPES = {
   RISING: 'montante',

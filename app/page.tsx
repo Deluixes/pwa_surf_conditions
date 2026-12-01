@@ -5,6 +5,8 @@ import Link from 'next/link';
 import DaySection from '@/components/DaySection';
 import ScoreStars from '@/components/ScoreStars';
 import type { DayScores, SessionScore } from '@/lib/scoring';
+import { usePreferences } from '@/hooks/usePreferences';
+import { toNotificationPrefs } from '@/lib/preferences';
 
 interface ForecastData {
   scores: Record<string, DayScores>;
@@ -16,10 +18,13 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const { preferences, loaded } = usePreferences();
 
+  // Les scores sont calculés avec les poids et critères de l'utilisateur
   const fetchData = useCallback(async () => {
     try {
-      const res = await fetch('/api/forecast');
+      const prefs = encodeURIComponent(JSON.stringify(toNotificationPrefs(preferences)));
+      const res = await fetch(`/api/forecast?prefs=${prefs}`);
       if (!res.ok) throw new Error('Erreur de chargement');
       const json = await res.json();
       setData(json);
@@ -31,11 +36,12 @@ export default function Home() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [preferences]);
 
+  // Attendre la lecture des préférences pour ne pas charger deux fois
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (loaded) fetchData();
+  }, [loaded, fetchData]);
 
   const handleRefresh = () => {
     setRefreshing(true);

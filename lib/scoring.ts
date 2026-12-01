@@ -10,7 +10,7 @@ import {
   SESSION_TYPES,
 } from './config';
 import type { WaveData, WindData, WeatherData, SunTimes, TideEvent } from './data-fetcher';
-import type { ScoringWeights } from '@/hooks/usePreferences';
+import type { ScoringWeights, NotificationPrefs } from './preferences';
 
 // Types
 export interface Session {
@@ -432,4 +432,26 @@ export function getBestSession(sessions: SessionScore[]): SessionScore | null {
   return sessions.reduce((best, current) =>
     current.globalScore > best.globalScore ? current : best
   );
+}
+
+// Critères de l'utilisateur ; minScore n'est appliqué que s'il est fourni
+// (seuil d'alerte des notifications, pas du bandeau d'accueil).
+export type SessionCriteria = Pick<
+  NotificationPrefs,
+  'preferredSessions' | 'minWaveHeight' | 'maxWindSpeed'
+> & { minScore?: number };
+
+// Meilleure session parmi celles qui respectent les critères de l'utilisateur
+export function getBestSessionFor(
+  sessions: SessionScore[],
+  criteria: SessionCriteria
+): SessionScore | null {
+  const eligible = sessions.filter(
+    (s) =>
+      criteria.preferredSessions.includes(s.sessionType) &&
+      s.waveAvg >= criteria.minWaveHeight &&
+      s.windAvg <= criteria.maxWindSpeed &&
+      (criteria.minScore === undefined || s.globalScore >= criteria.minScore)
+  );
+  return getBestSession(eligible);
 }

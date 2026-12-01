@@ -101,6 +101,30 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(data.title, options));
 });
 
+// Le navigateur a renouvelé l'abonnement : prévenir le serveur, qui reprend les
+// préférences de l'ancien abonnement (le service worker n'a pas accès au localStorage)
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      const oldSubscription = event.oldSubscription;
+      let newSubscription = event.newSubscription;
+      if (!newSubscription && oldSubscription && oldSubscription.options) {
+        newSubscription = await self.registration.pushManager.subscribe(oldSubscription.options);
+      }
+      if (!newSubscription) return;
+
+      await fetch('/api/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subscription: newSubscription.toJSON(),
+          oldEndpoint: oldSubscription ? oldSubscription.endpoint : undefined,
+        }),
+      });
+    })()
+  );
+});
+
 // Click sur notification
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

@@ -4,10 +4,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePreferences } from '@/hooks/usePreferences';
 import { SESSION_TYPES } from '@/lib/config';
+import { toNotificationPrefs } from '@/lib/preferences';
+import { syncPushSubscription, removePushSubscription } from '@/lib/push-client';
 
 export default function SettingsPage() {
   const { preferences, setPreferences, resetPreferences, loaded } = usePreferences();
   const [notifPermission, setNotifPermission] = useState<NotificationPermission>('default');
+  const [pushError, setPushError] = useState<string | null>(null);
 
   useEffect(() => {
     if ('Notification' in window) {
@@ -15,34 +18,32 @@ export default function SettingsPage() {
     }
   }, []);
 
+  // Le serveur suit l'interrupteur et les préférences : abonnement (avec les
+  // préférences à jour) ou désabonnement, regroupés pendant les réglages au curseur
+  useEffect(() => {
+    if (!loaded || notifPermission !== 'granted') return;
+    const timer = setTimeout(() => {
+      const action = preferences.notificationsEnabled
+        ? syncPushSubscription(toNotificationPrefs(preferences))
+        : removePushSubscription();
+      action
+        .then(() => setPushError(null))
+        .catch((error) => {
+          console.error('Erreur abonnement push:', error);
+          setPushError("Impossible d'enregistrer l'abonnement aux alertes. Réessayez plus tard.");
+        });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [loaded, notifPermission, preferences]);
+
   const requestNotificationPermission = async () => {
     if ('Notification' in window) {
       const permission = await Notification.requestPermission();
       setNotifPermission(permission);
       if (permission === 'granted') {
+        // L'effet ci-dessus crée l'abonnement
         setPreferences({ notificationsEnabled: true });
-        // S'abonner aux notifications push
-        await subscribeToPush();
       }
-    }
-  };
-
-  const subscribeToPush = async () => {
-    try {
-      const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
-      });
-
-      // Envoyer la subscription au serveur
-      await fetch('/api/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(subscription),
-      });
-    } catch (error) {
-      console.error('Erreur subscription push:', error);
     }
   };
 
@@ -135,6 +136,8 @@ export default function SettingsPage() {
               </p>
             )}
 
+            {pushError && <p className="text-red-400 text-sm">{pushError}</p>}
+
             {/* Score minimum */}
             <div>
               <div className="flex justify-between items-center mb-2">
@@ -197,6 +200,10 @@ export default function SettingsPage() {
           <h2 className="text-white font-semibold mb-4 flex items-center gap-2">
             <span>🌊</span> Conditions
           </h2>
+          <p className="text-white/50 text-sm mb-4">
+            Avec les sessions préférées, ces conditions choisissent la meilleure
+            session de demain (bandeau d&apos;accueil et alertes).
+          </p>
 
           <div className="space-y-4">
             {/* Vagues minimum */}

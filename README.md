@@ -5,8 +5,8 @@ Application web progressive (PWA) affichant les prévisions de surf pour Capbret
 ## Fonctionnalités
 
 - Prévisions surf sur 3 jours (vagues, vent, marées)
-- Scoring intelligent des sessions de surf
-- Notifications push quotidiennes
+- Scoring intelligent des sessions de surf, pondéré selon les préférences de chacun
+- Notifications push quotidiennes, seulement si une session de demain atteint les critères de l'abonné (types de session, vagues min, vent max, score min)
 - Alerte tempête (vagues ≥ 3 m, vent ≥ 30 km/h et coefficient ≥ 90 le même jour, sur 3 jours)
 - Mode hors-ligne
 - Installable sur mobile
@@ -98,6 +98,13 @@ npm run build
 Le cron job est configuré dans `vercel.json` pour s'exécuter à 13h UTC chaque jour.
 Il envoie les notifications push aux utilisateurs abonnés.
 
+`CRON_SECRET` est **obligatoire** : sans lui, `/api/cron` refuse toute requête (401).
+Vercel ajoute lui-même l'en-tête `Authorization: Bearer <CRON_SECRET>` à ses appels de cron.
+
+Chaque abonnement est stocké dans Redis avec les préférences de l'abonné, sans expiration.
+L'appli renvoie l'abonnement à chaque ouverture et à chaque changement de préférences ;
+le cron retire les abonnements que le service push déclare morts (404/410).
+
 ## Scripts
 
 | Commande | Description |
@@ -106,6 +113,7 @@ Il envoie les notifications push aux utilisateurs abonnés.
 | `npm run build` | Build de production |
 | `npm start` | Lancer le build de production |
 | `npm run lint` | Vérification du code |
+| `npm test` | Tests unitaires (vitest) |
 
 ## APIs utilisées
 

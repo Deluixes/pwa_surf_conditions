@@ -1,26 +1,28 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { DEFAULT_PREFERENCES } from '@/lib/config';
+import { DEFAULT_PREFERENCES, sanitizePrefs, type Preferences } from '@/lib/preferences';
 
-export interface ScoringWeights {
-  waves: number;
-  period: number;
-  wind: number;
-  sun: number;
-  coef: number;
-}
-
-export interface Preferences {
-  notificationsEnabled: boolean;
-  minScore: number;
-  preferredSessions: string[];
-  minWaveHeight: number;
-  maxWindSpeed: number;
-  weights: ScoringWeights;
-}
+export type { ScoringWeights, Preferences } from '@/lib/preferences';
 
 const STORAGE_KEY = 'surf-preferences';
+
+// Lecture assainie du localStorage (valeurs par défaut pour tout champ absent ou invalide)
+export function readStoredPreferences(): Preferences {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      return {
+        notificationsEnabled: parsed?.notificationsEnabled !== false,
+        ...sanitizePrefs(parsed),
+      };
+    }
+  } catch (error) {
+    console.error('Erreur chargement préférences:', error);
+  }
+  return DEFAULT_PREFERENCES;
+}
 
 export function usePreferences() {
   const [preferences, setPreferencesState] = useState<Preferences>(DEFAULT_PREFERENCES);
@@ -28,15 +30,7 @@ export function usePreferences() {
 
   // Charger depuis localStorage au montage
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        setPreferencesState({ ...DEFAULT_PREFERENCES, ...parsed });
-      }
-    } catch (error) {
-      console.error('Erreur chargement préférences:', error);
-    }
+    setPreferencesState(readStoredPreferences());
     setLoaded(true);
   }, []);
 

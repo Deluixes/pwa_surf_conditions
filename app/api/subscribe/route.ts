@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { redis, isRedisConfigured } from '@/lib/redis';
+import { sanitizePrefs } from '@/lib/preferences';
+import {
+  subscriptionKey,
+  validateSubscription,
+  parseStoredRecord,
+  SUBSCRIPTIONS_SET,
+  type StoredRecord,
+} from '@/lib/push-subscriptions';
 
+// Corps attendu : { subscription, prefs }. L'ancien format (abonnement brut) reste accepté.
 export async function POST(request: NextRequest) {
   if (!isRedisConfigured()) {
     return NextResponse.json(
@@ -10,28 +19,43 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const subscription = await request.json();
+    const body = await request.json();
+    const rawSubscription = body?.subscription ?? body;
+    const subscription = validateSubscription(rawSubscription);
 
-    if (!subscription.endpoint) {
+    if (!subscription) {
       return NextResponse.json(
         { error: 'Subscription invalide' },
         { status: 400 }
       );
     }
 
-    // Stocker la subscription dans Upstash Redis
-    // On utilise l'endpoint comme clé (hashé pour la concision)
-    const key = `push:${Buffer.from(subscription.endpoint).toString('base64').slice(0, 32)}`;
+    // Renouvellement par le service worker : il n'envoie pas de préférences,
+    // on reprend celles de l'ancien abonnement, qu'on retire
+    let rawPrefs: unknown = body?.prefs;
+    const oldEndpoint = body?.oldEndpoint;
+    if (typeof oldEndpoint === 'string' && oldEndpoint !== subscription.endpoint) {
+      const oldKey = subscriptionKey(oldEndpoint);
+      const old = parseStoredRecord(await redis.get(oldKey));
+      if (rawPrefs === undefined && old) rawPrefs = old.prefs;
+      await redis.del(oldKey);
+      await redis.srem(SUBSCRIPTIONS_SET, oldKey);
+    }
 
-    await redis.set(key, subscription, {
-      ex: 60 * 60 * 24 * 30, // Expire après 30 jours
-    });
+    const record: StoredRecord = {
+      subscription,
+      prefs: sanitizePrefs(rawPrefs),
+    };
+    const key = subscriptionKey(subscription.endpoint);
 
-    // Ajouter à la liste des subscriptions actives
-    await redis.sadd('push:subscriptions', key);
+    // Pas d'expiration : un abonnement mort est retiré par le cron (404/410),
+    // et le client renvoie le sien à chaque ouverture de l'appli.
+    await redis.set(key, record);
+    await redis.sadd(SUBSCRIPTIONS_SET, key);
 
     return NextResponse.json({ success: true });
-  } catch {
+  } catch (error) {
+    console.error('[subscribe] POST :', error);
     return NextResponse.json(
       { error: 'Erreur serveur' },
       { status: 500 }
@@ -51,20 +75,21 @@ export async function DELETE(request: NextRequest) {
   try {
     const { endpoint } = await request.json();
 
-    if (!endpoint) {
+    if (typeof endpoint !== 'string' || !endpoint) {
       return NextResponse.json(
         { error: 'Endpoint manquant' },
         { status: 400 }
       );
     }
 
-    const key = `push:${Buffer.from(endpoint).toString('base64').slice(0, 32)}`;
+    const key = subscriptionKey(endpoint);
 
     await redis.del(key);
-    await redis.srem('push:subscriptions', key);
+    await redis.srem(SUBSCRIPTIONS_SET, key);
 
     return NextResponse.json({ success: true });
-  } catch {
+  } catch (error) {
+    console.error('[subscribe] DELETE :', error);
     return NextResponse.json(
       { error: 'Erreur serveur' },
       { status: 500 }
