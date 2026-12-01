@@ -7,6 +7,7 @@ import {
   DAYS_FR,
   MONTHS_FR,
 } from './config';
+import { circularMean } from './scoring';
 
 // Types
 export interface WaveData {
@@ -161,9 +162,8 @@ export async function getWindData(days: number = 4): Promise<WindData> {
       avg: daySpeeds.length > 0
         ? Math.round((daySpeeds.reduce((a, b) => a + b, 0) / daySpeeds.length) * 10) / 10
         : 0,
-      avgDirection: dayDirections.length > 0
-        ? Math.round(dayDirections.reduce((a, b) => a + b, 0) / dayDirections.length)
-        : 0,
+      // Moyenne vectorielle pondérée par la vitesse (pas de moyenne arithmétique d'angles)
+      avgDirection: Math.round(circularMean(dayDirections, daySpeeds)) % 360,
     };
   }
 

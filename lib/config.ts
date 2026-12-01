@@ -14,6 +14,15 @@ export const WIND_SPEED_THRESHOLD = 30.0;
 export const WAVE_MIN_VALID = 0.4;
 export const WAVE_MAX_VALID = 2.7;
 
+// Plage idéale (score vagues = 10) et plafond du score global hors plage valide
+export const WAVE_IDEAL_MIN = 1.0;
+export const WAVE_IDEAL_MAX = 2.0;
+export const WAVE_OUT_OF_RANGE_MAX_SCORE = 2;
+
+// Période : 0 à PERIOD_MIN secondes, 10 à partir de PERIOD_FULL secondes
+export const PERIOD_MIN = 4;
+export const PERIOD_FULL = 12;
+
 // Direction vent offshore (Est)
 export const OFFSHORE_MIN_DIRECTION = 45;
 export const OFFSHORE_MAX_DIRECTION = 135;

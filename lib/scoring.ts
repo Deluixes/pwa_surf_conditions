@@ -1,6 +1,11 @@
 import {
   WAVE_MIN_VALID,
   WAVE_MAX_VALID,
+  WAVE_IDEAL_MIN,
+  WAVE_IDEAL_MAX,
+  WAVE_OUT_OF_RANGE_MAX_SCORE,
+  PERIOD_MIN,
+  PERIOD_FULL,
   OFFSHORE_MIN_DIRECTION,
   OFFSHORE_MAX_DIRECTION,
   ONSHORE_MIN_DIRECTION,
@@ -155,7 +160,40 @@ function filterSessionsDaylight(sessions: Session[], sunTimes: SunTimes): Sessio
   return filtered;
 }
 
-// Calculer le score des vagues
+// Interpolation linéaire par morceaux entre des points [x, score] triés par x.
+// En dehors des points, le score du point extrême s'applique.
+function interpolate(x: number, points: [number, number][]): number {
+  if (x <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [x1, y1] = points[i];
+    if (x <= x1) {
+      const [x0, y0] = points[i - 1];
+      return y0 + ((x - x0) / (x1 - x0)) * (y1 - y0);
+    }
+  }
+  return points[points.length - 1][1];
+}
+
+// Moyenne d'angles en degrés (moyenne vectorielle), pondérée si des poids sont fournis.
+// La moyenne arithmétique de 350° et 10° donnerait 180° (sud) au lieu de 0° (nord).
+export function circularMean(angles: number[], weights?: number[]): number {
+  if (angles.length === 0) return 0;
+  const totalWeight = weights ? weights.reduce((a, b) => a + b, 0) : 0;
+  const w = (i: number) => (weights && totalWeight > 0 ? weights[i] ?? 0 : 1);
+
+  let sin = 0;
+  let cos = 0;
+  angles.forEach((a, i) => {
+    const rad = (a * Math.PI) / 180;
+    sin += w(i) * Math.sin(rad);
+    cos += w(i) * Math.cos(rad);
+  });
+  const deg = ((Math.atan2(sin, cos) * 180) / Math.PI + 360) % 360;
+  return (Math.round(deg * 100) / 100) % 360;
+}
+
+// Calculer le score des vagues : 3 à la limite basse, 10 sur la plage idéale,
+// 5 à la limite haute ; 0 hors plage (éliminatoire, cf. calculateSessionScore)
 export function calculateWaveScore(height: number): { score: number; comment: string } {
   if (height < WAVE_MIN_VALID) {
     return { score: 0, comment: 'Trop petit' };
@@ -170,46 +208,49 @@ export function calculateWaveScore(height: number): { score: number; comment: st
   else if (height < 2.0) comment = 'Grosses vagues';
   else comment = 'Très grosses vagues';
 
-  return { score: 10, comment };
+  const score = interpolate(height, [
+    [WAVE_MIN_VALID, 3],
+    [WAVE_IDEAL_MIN, 10],
+    [WAVE_IDEAL_MAX, 10],
+    [WAVE_MAX_VALID, 5],
+  ]);
+  return { score, comment };
 }
+
+// Score du vent selon la vitesse (km/h), par secteur. Tous valent 10 jusqu'à 3 km/h
+// (eau lisse) puis baissent progressivement : pas de marche d'escalier.
+const WIND_CURVES: Record<'offshore' | 'onshore' | 'cross', [number, number][]> = {
+  // Offshore : parfait jusqu'à 20 km/h, puis gêne pour ramer
+  offshore: [[0, 10], [20, 10], [30, 6], [40, 3]],
+  // Onshore : dégrade vite la surface de l'eau
+  onshore: [[0, 10], [3, 10], [6, 8], [10, 5], [15, 3], [20, 0]],
+  // Side-shore (nord ou sud) : entre les deux
+  cross: [[0, 10], [3, 10], [10, 8], [15, 5], [20, 3], [25, 0]],
+};
 
 // Calculer le score du vent
 export function calculateWindScore(
   speed: number,
   direction: number
 ): { score: number; comment: string } {
-  // Vent très faible = toujours bon
-  if (speed < 5) {
-    return { score: 10, comment: 'Calme' };
-  }
+  const dir = ((direction % 360) + 360) % 360;
 
-  let score: number;
+  let sector: keyof typeof WIND_CURVES;
   let dirComment: string;
-
-  // Offshore (Est)
-  if (direction >= OFFSHORE_MIN_DIRECTION && direction <= OFFSHORE_MAX_DIRECTION) {
+  if (dir >= OFFSHORE_MIN_DIRECTION && dir <= OFFSHORE_MAX_DIRECTION) {
+    sector = 'offshore'; // Est
     dirComment = 'Offshore';
-    if (speed <= 20) score = 10;
-    else if (speed <= 30) score = 6;
-    else score = 3;
-  }
-  // Onshore (Ouest)
-  else if (direction >= ONSHORE_MIN_DIRECTION && direction <= ONSHORE_MAX_DIRECTION) {
+  } else if (dir >= ONSHORE_MIN_DIRECTION && dir <= ONSHORE_MAX_DIRECTION) {
+    sector = 'onshore'; // Ouest
     dirComment = 'Onshore';
-    if (speed <= 10) score = 5;
-    else if (speed <= 15) score = 3;
-    else score = 0;
-  }
-  // Nord ou Sud
-  else {
-    dirComment = direction < 180 ? 'Nord' : 'Sud';
-    if (speed <= 10) score = 8;
-    else if (speed <= 15) score = 5;
-    else if (speed <= 20) score = 3;
-    else score = 0;
+  } else {
+    sector = 'cross';
+    // Reste : nord-ouest à nord-est (> 315° ou < 45°) ou sud-est à sud-ouest
+    dirComment = dir > ONSHORE_MAX_DIRECTION || dir < OFFSHORE_MIN_DIRECTION ? 'Nord' : 'Sud';
   }
 
-  const comment = `${dirComment} ${Math.round(speed)}km/h`;
+  const score = interpolate(speed, WIND_CURVES[sector]);
+  const comment = speed < 5 ? 'Calme' : `${dirComment} ${Math.round(speed)}km/h`;
   return { score, comment };
 }
 
@@ -242,15 +283,22 @@ export function calculateCoefScore(coef: number): { score: number; comment: stri
   return { score: 5, comment: 'Gros coefficient' };
 }
 
-// Calculer le score de la période des vagues
+// Calculer le score de la période des vagues : linéaire de 0 (PERIOD_MIN) à 10 (PERIOD_FULL)
 export function calculatePeriodScore(period: number): { score: number; comment: string } {
-  if (period < 4) {
+  if (period < PERIOD_MIN) {
     return { score: 0, comment: 'Période trop courte' };
   }
-  if (period <= 7) {
-    return { score: 5, comment: `${period}s - Période moyenne` };
-  }
-  return { score: 10, comment: `${period}s - Longue période` };
+
+  let label: string;
+  if (period < 8) label = 'Période courte';
+  else if (period < 11) label = 'Période moyenne';
+  else label = 'Longue période';
+
+  const score = interpolate(period, [
+    [PERIOD_MIN, 0],
+    [PERIOD_FULL, 10],
+  ]);
+  return { score, comment: `${period}s - ${label}` };
 }
 
 // Pénalité marée haute selon taille des vagues
@@ -289,8 +337,9 @@ function getSessionAverages(
     periodSum = 0,
     waveCount = 0;
   let windSum = 0,
-    windDirSum = 0,
     windCount = 0;
+  const windDirs: number[] = [];
+  const windSpeeds: number[] = [];
 
   waves.times.forEach((timeStr, idx) => {
     const hour = new Date(timeStr).getHours();
@@ -305,7 +354,8 @@ function getSessionAverages(
     const hour = new Date(timeStr).getHours();
     if (hour >= startHour && hour <= endHour) {
       windSum += wind.speeds[idx] || 0;
-      windDirSum += wind.directions[idx] || 0;
+      windDirs.push(wind.directions[idx] || 0);
+      windSpeeds.push(wind.speeds[idx] || 0);
       windCount++;
     }
   });
@@ -314,7 +364,8 @@ function getSessionAverages(
     waveAvg: waveCount > 0 ? Math.round((waveSum / waveCount) * 100) / 100 : waves.avg,
     periodAvg: waveCount > 0 ? Math.round((periodSum / waveCount) * 10) / 10 : waves.periodAvg,
     windAvg: windCount > 0 ? Math.round((windSum / windCount) * 10) / 10 : wind.avg,
-    windDir: windCount > 0 ? Math.round(windDirSum / windCount) : wind.avgDirection,
+    // Moyenne vectorielle pondérée par la vitesse : les heures calmes pèsent peu
+    windDir: windCount > 0 ? Math.round(circularMean(windDirs, windSpeeds)) % 360 : wind.avgDirection,
   };
 }
 
@@ -361,6 +412,12 @@ export function calculateSessionScore(
   // Pénalité marée haute
   if (session.type === SESSION_TYPES.HIGH) {
     globalScore += getHighTidePenalty(waveAvg);
+  }
+
+  // Vagues hors plage (trop petites ou trop grosses) : éliminatoire,
+  // quel que soit le reste des conditions
+  if (waveResult.score === 0) {
+    globalScore = Math.min(globalScore, WAVE_OUT_OF_RANGE_MAX_SCORE);
   }
 
   // Borner le score
