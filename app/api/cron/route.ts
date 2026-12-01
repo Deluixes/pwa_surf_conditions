@@ -14,7 +14,7 @@ import { parseStoredRecord, SUBSCRIPTIONS_SET, type StoredRecord } from '@/lib/p
 import type { ScoringWeights } from '@/lib/preferences';
 import { parisDate, addDays } from '@/lib/dates';
 import { buildDayTides, maxCoefOf, minutesOfDay } from '@/lib/day-details';
-import { buildNotificationImageUrl, imageDataFor, notificationImageBaseUrl } from '@/lib/notification-image';
+import { notificationImageBaseUrl, notificationImageUrlFor } from '@/lib/notification-image';
 
 // Le cron lit des données fraîches, sans passer par le cache des appels externes
 export const dynamic = 'force-dynamic';
@@ -113,13 +113,12 @@ export async function GET(request: NextRequest) {
       targets.map(async ({ key, record }) => {
         const tomorrowSessions = scoresFor(record.prefs.weights)[tomorrowStr]?.sessions || [];
         const best = getBestSessionFor(tomorrowSessions, record.prefs);
-        const imageData = best && imageBase ? imageDataFor(best, tomorrowDay) : null;
         const notifications = planNotifications({
           storm,
           bestSession: best,
           tidesReliable,
           maxCoef: tomorrowDay.maxCoef,
-          imageUrl: imageData && imageBase ? buildNotificationImageUrl(imageBase, imageData) : undefined,
+          imageUrl: notificationImageUrlFor(best, tomorrowDay, imageBase, tidesReliable),
         });
 
         if (notifications.length === 0) {

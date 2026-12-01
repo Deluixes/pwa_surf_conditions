@@ -4,6 +4,7 @@ import {
   parseNotificationImageParams,
   notificationImageBaseUrl,
   imageDataFor,
+  notificationImageUrlFor,
   type NotificationImageData,
 } from './notification-image';
 
@@ -78,6 +79,19 @@ describe('notificationImageBaseUrl', () => {
     ).toBe('https://surf.vercel.app');
   });
 
+  it('ajoute https:// à un APP_URL sans schéma', () => {
+    expect(notificationImageBaseUrl({ APP_URL: 'surf.exemple.fr' })).toBe('https://surf.exemple.fr');
+    expect(notificationImageBaseUrl({ APP_URL: ' surf.exemple.fr/ ' })).toBe('https://surf.exemple.fr');
+    expect(notificationImageBaseUrl({ APP_URL: 'http://localhost:3123' })).toBe('http://localhost:3123');
+  });
+
+  it("ignore un APP_URL d'un autre schéma que http(s)", () => {
+    expect(notificationImageBaseUrl({ APP_URL: 'ftp://surf.exemple.fr' })).toBeNull();
+    expect(
+      notificationImageBaseUrl({ APP_URL: 'ftp://surf.exemple.fr', VERCEL_PROJECT_PRODUCTION_URL: 'surf.vercel.app' })
+    ).toBe('https://surf.vercel.app');
+  });
+
   it('ignore les adresses de déploiement protégées', () => {
     expect(notificationImageBaseUrl({ VERCEL_URL: 'surf-abc.vercel.app' })).toBeNull();
     expect(notificationImageBaseUrl({})).toBeNull();
@@ -102,6 +116,24 @@ describe('imageDataFor', () => {
     void _w;
     expect(imageDataFor(rest, day)).toBeNull();
     expect(imageDataFor(session, { ...day, tides: [] })).toBeNull();
+  });
+
+  describe('notificationImageUrlFor (cron)', () => {
+    it('donne l’URL de l’image quand les marées sont fiables', () => {
+      expect(notificationImageUrlFor(session, day, 'https://x.app', true)).toBe(
+        buildNotificationImageUrl('https://x.app', DATA)
+      );
+    });
+
+    it('ne construit rien sur des marées de secours', () => {
+      expect(notificationImageUrlFor(session, day, 'https://x.app', false)).toBeUndefined();
+    });
+
+    it('ne construit rien sans session, sans domaine ou sans données d’affichage', () => {
+      expect(notificationImageUrlFor(null, day, 'https://x.app', true)).toBeUndefined();
+      expect(notificationImageUrlFor(session, day, null, true)).toBeUndefined();
+      expect(notificationImageUrlFor(session, { ...day, tides: [] }, 'https://x.app', true)).toBeUndefined();
+    });
   });
 });
 

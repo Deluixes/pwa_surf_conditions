@@ -134,8 +134,14 @@ export function parseNotificationImageParams(params: URLSearchParams): Notificat
 
 // Domaine public de production. Jamais VERCEL_URL : les adresses propres à chaque
 // déploiement sont protégées par Vercel, Android recevrait un 401 sans rien dire.
+// APP_URL sans schéma (« surf.exemple.fr ») : https:// ajouté, sinon l'URL de l'image
+// serait invalide et Android l'abandonnerait sans rien dire. Autre schéma : ignoré.
 export function notificationImageBaseUrl(env: Record<string, string | undefined>): string | null {
-  if (env.APP_URL) return env.APP_URL.replace(/\/+$/, '');
+  const appUrl = env.APP_URL?.trim().replace(/\/+$/, '');
+  if (appUrl) {
+    if (/^https?:\/\//i.test(appUrl)) return appUrl;
+    if (!appUrl.includes('://')) return `https://${appUrl}`;
+  }
   if (env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
   return null;
 }
@@ -165,4 +171,18 @@ export function imageDataFor(
     ...(day.sunriseMin !== undefined ? { sunriseMin: day.sunriseMin } : {}),
     ...(day.sunsetMin !== undefined ? { sunsetMin: day.sunsetMin } : {}),
   };
+}
+
+// URL de l'image d'une notification surf, ou undefined : marées de secours (aucune
+// notification surf n'en part), pas de session, pas de domaine de production, ou
+// donnée d'affichage manquante
+export function notificationImageUrlFor(
+  session: SessionScore | null,
+  day: Parameters<typeof imageDataFor>[1],
+  baseUrl: string | null,
+  tidesReliable: boolean
+): string | undefined {
+  if (!tidesReliable || !session || !baseUrl) return undefined;
+  const data = imageDataFor(session, day);
+  return data ? buildNotificationImageUrl(baseUrl, data) : undefined;
 }
