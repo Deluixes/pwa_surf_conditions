@@ -139,8 +139,8 @@ function filterSessionsDaylight(sessions: Session[], sunTimes: SunTimes): Sessio
     const sunset = sun.sunset;
 
     // Ajuster aux heures de jour
-    let start = session.start > sunrise ? session.start : sunrise;
-    let end = session.end < sunset ? session.end : sunset;
+    const start = session.start > sunrise ? session.start : sunrise;
+    const end = session.end < sunset ? session.end : sunset;
 
     // Vérifier que la session est valide
     if (start >= sunset || end <= sunrise) return;

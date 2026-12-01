@@ -16,8 +16,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  // Pas de maximumScale ni userScalable: false : le zoom doit rester possible (accessibilité)
   themeColor: '#0c4a6e',
 };
 

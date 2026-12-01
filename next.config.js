@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Racine explicite : un package-lock.json dans un dossier parent égarerait Next.js
+  outputFileTracingRoot: __dirname,
   // Headers pour le service worker
   async headers() {
     return [
