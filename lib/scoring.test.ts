@@ -167,7 +167,12 @@ describe('comportement conservé', () => {
 describe('calculateWaveScore', () => {
   it('vaut 0 hors de la plage surfable', () => {
     expect(calculateWaveScore(0.3)).toEqual({ score: 0, comment: 'Trop petit' });
-    expect(calculateWaveScore(2.8)).toEqual({ score: 0, comment: 'Trop gros' });
+    expect(calculateWaveScore(3.1)).toEqual({ score: 0, comment: 'Trop gros' });
+  });
+
+  it('accepte jusqu\'à 3 m', () => {
+    expect(calculateWaveScore(2.8).score).toBeGreaterThan(0);
+    expect(calculateWaveScore(3.0).score).toBeGreaterThan(0);
   });
 
   it('distingue une petite houle d\'une houle idéale', () => {
@@ -185,9 +190,9 @@ describe('calculateWaveScore', () => {
     expect(calculateWaveScore(0.7).score).toBeCloseTo(6.5);
   });
 
-  it('redescend vers 5 entre 2 et 2,7 m', () => {
-    expect(calculateWaveScore(2.35).score).toBeCloseTo(7.5);
-    expect(calculateWaveScore(2.7).score).toBeCloseTo(5);
+  it('redescend vers 5 entre 2 et 3 m', () => {
+    expect(calculateWaveScore(2.5).score).toBeCloseTo(7.5);
+    expect(calculateWaveScore(3.0).score).toBeCloseTo(5);
   });
 
   it('garde les commentaires de taille', () => {
@@ -488,5 +493,17 @@ describe('météo heure par heure', () => {
 
   it('se rabat sur la météo du jour sans données horaires', () => {
     expect(scoreOf({ ...GOOD, condition: 'rainy' }).sunComment).toBe('Pluie prévue');
+  });
+});
+
+describe('limite des grosses houles à 3 m', () => {
+  it('une houle de 2,5 m à 14 s (équivalent 2,96 m) reste surfable', () => {
+    const s = scoreOf({ ...GOOD, height: 2.5, period: 14 });
+    expect(s.waveComment).toBe('Très grosses vagues');
+    expect(s.globalScore).toBeGreaterThan(5);
+  });
+
+  it('une houle de 2,5 m à 16 s (équivalent 3,16 m) est trop grosse', () => {
+    expect(scoreOf({ ...GOOD, height: 2.5, period: 16 }).waveComment).toBe('Trop gros');
   });
 });

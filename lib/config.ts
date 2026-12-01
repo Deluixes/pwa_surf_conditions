@@ -13,7 +13,7 @@ export const WIND_GUST_THRESHOLD = 60.0; // Rafales (km/h) : seuil atteint par l
 
 // Plage de vagues valides pour le scoring
 export const WAVE_MIN_VALID = 0.4;
-export const WAVE_MAX_VALID = 2.7;
+export const WAVE_MAX_VALID = 3.0; // Hauteur équivalente à 10 s (cf. WAVE_REF_PERIOD)
 
 // Plage idéale (score vagues = 10) et plafond du score global hors plage valide
 export const WAVE_IDEAL_MIN = 1.0;
