@@ -13,6 +13,8 @@ import { isCronAuthorized } from '@/lib/cron-auth';
 import { parseStoredRecord, SUBSCRIPTIONS_SET, type StoredRecord } from '@/lib/push-subscriptions';
 import type { ScoringWeights } from '@/lib/preferences';
 import { parisDate, addDays } from '@/lib/dates';
+import { buildDayTides, maxCoefOf, minutesOfDay } from '@/lib/day-details';
+import { buildNotificationImageUrl, imageDataFor, notificationImageBaseUrl } from '@/lib/notification-image';
 
 // Le cron lit des données fraîches, sans passer par le cache des appels externes
 export const dynamic = 'force-dynamic';
@@ -94,11 +96,31 @@ export async function GET(request: NextRequest) {
     let failed = 0;
     let skipped = 0;
 
+    // Données du jour de demain pour le texte (coefficient) et l'image des notifications.
+    // Image servie par le domaine de production ; sans lui, notification sans image.
+    const imageBase = notificationImageBaseUrl(process.env);
+    const tomorrowSun = sunTimes[tomorrowStr];
+    const tomorrowDay = {
+      date: tomorrowStr,
+      tides: buildDayTides(tideEvents, tomorrowStr),
+      maxCoef: tidesReliable ? maxCoefOf(tideEvents, tomorrowStr) : null,
+      ...(tomorrowSun
+        ? { sunriseMin: minutesOfDay(tomorrowSun.sunrise, tomorrowStr), sunsetMin: minutesOfDay(tomorrowSun.sunset, tomorrowStr) }
+        : {}),
+    };
+
     await Promise.all(
       targets.map(async ({ key, record }) => {
         const tomorrowSessions = scoresFor(record.prefs.weights)[tomorrowStr]?.sessions || [];
         const best = getBestSessionFor(tomorrowSessions, record.prefs);
-        const notifications = planNotifications({ storm, bestSession: best, tidesReliable });
+        const imageData = best && imageBase ? imageDataFor(best, tomorrowDay) : null;
+        const notifications = planNotifications({
+          storm,
+          bestSession: best,
+          tidesReliable,
+          maxCoef: tomorrowDay.maxCoef,
+          imageUrl: imageData && imageBase ? buildNotificationImageUrl(imageBase, imageData) : undefined,
+        });
 
         if (notifications.length === 0) {
           skipped++; // Rien à signaler à cet abonné

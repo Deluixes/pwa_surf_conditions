@@ -1,5 +1,5 @@
 import type { DayTide } from './day-details';
-import type { WeatherCondition } from './scoring';
+import type { SessionScore, WeatherCondition } from './scoring';
 
 // Image jointe aux notifications surf (Android) : toutes ses données passent dans
 // l'URL, sans base ni secret. Android la télécharge à l'affichage de la notification.
@@ -123,4 +123,31 @@ export function notificationImageBaseUrl(env: Record<string, string | undefined>
   if (env.APP_URL) return env.APP_URL.replace(/\/+$/, '');
   if (env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
   return null;
+}
+
+// Données de l'image pour une session et son jour ; null s'il manque une donnée
+// d'affichage (pas d'image plutôt qu'une image fausse) ou moins de deux marées
+export function imageDataFor(
+  session: SessionScore,
+  day: { date: string; tides: DayTide[]; sunriseMin?: number; sunsetMin?: number; maxCoef: number | null }
+): NotificationImageData | null {
+  const { windDirection, windScore, weatherCondition } = session;
+  if (windDirection == null || windScore == null || !weatherCondition || day.tides.length < 2) return null;
+  return {
+    date: day.date,
+    score: session.globalScore,
+    type: session.sessionType,
+    start: session.startStr,
+    end: session.endStr,
+    wave: session.waveAvg,
+    period: session.periodAvg,
+    wind: session.windAvg,
+    windDir: windDirection,
+    windScore,
+    weather: weatherCondition,
+    coef: day.maxCoef,
+    tides: day.tides,
+    ...(day.sunriseMin !== undefined ? { sunriseMin: day.sunriseMin } : {}),
+    ...(day.sunsetMin !== undefined ? { sunsetMin: day.sunsetMin } : {}),
+  };
 }

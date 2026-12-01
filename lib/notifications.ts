@@ -1,6 +1,10 @@
 import webpush from 'web-push';
 import { isExpiredPushStatus } from './push-subscriptions';
 import type { StormDay } from './storm';
+import { windSector, type SessionScore, type WeatherCondition } from './scoring';
+import { formatScore } from './ui/format';
+import { windArrowChar } from './ui/wind';
+import { formatDateShortFr } from './dates';
 
 // Configuration VAPID
 // Ces clés doivent être générées une fois et stockées en variables d'environnement
@@ -42,6 +46,7 @@ export interface NotificationPayload {
   badge?: string;
   tag?: string;
   requireInteraction?: boolean;
+  image?: string; // Grande image (Android), cf. /api/notification-image
   data?: Record<string, unknown>;
 }
 
@@ -74,46 +79,67 @@ export async function sendPushNotification(
   }
 }
 
-// Formater le message de notification surf (appelé seulement si une session
-// atteint les critères de l'abonné)
-export function formatSurfNotification(bestSession: {
-  startStr: string;
-  endStr: string;
-  globalScore: number;
-  waveAvg: number;
-  windComment: string;
-}): NotificationPayload {
-  const stars =
-    bestSession.globalScore >= 9 ? '⭐⭐⭐⭐' :
-    bestSession.globalScore >= 7 ? '⭐⭐⭐' :
-    bestSession.globalScore >= 5 ? '⭐⭐' : '⭐';
+const ICON = '/icons/icon-192.png';
+const BADGE = '/icons/badge-96.png'; // Silhouette blanche sur fond transparent (barre d'état Android)
+
+const WEATHER_EMOJI: Record<WeatherCondition, string> = {
+  sunny: '☀️',
+  partly_cloudy: '⛅',
+  cloudy: '☁️',
+  rainy: '🌧️',
+  stormy: '⛈️',
+};
+
+const decimal = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+
+function qualifier(score: number): string {
+  if (score >= 7) return 'belle session';
+  if (score >= 5) return 'session correcte';
+  return 'petite session';
+}
+
+// Vent : « ← offshore 8 km/h », « calme » ; sans direction (ancienne donnée), le commentaire tel quel
+function windText(session: SessionScore): string {
+  if (session.windAvg < 5) return 'calme';
+  if (session.windDirection == null) return session.windComment;
+  const dir = session.windDirection;
+  return `${windArrowChar(dir)} ${windSector(dir).toLowerCase()} ${Math.round(session.windAvg)} km/h`;
+}
+
+// Notification de la meilleure session de demain (appelée seulement si elle atteint
+// les critères de l'abonné)
+export function formatSurfNotification(
+  session: SessionScore,
+  opts: { maxCoef: number | null; imageUrl?: string }
+): NotificationPayload {
+  const parts = [`${decimal(session.waveAvg)} m`, `${decimal(session.periodAvg)} s`, windText(session)];
+  if (session.weatherCondition) parts.push(WEATHER_EMOJI[session.weatherCondition]);
+  if (opts.maxCoef !== null) parts.push(`coef ${opts.maxCoef}`);
 
   return {
-    title: `Surf Demain: ${stars} ${bestSession.globalScore}/10`,
-    body: `${bestSession.startStr}-${bestSession.endStr} | 🌊 ${bestSession.waveAvg}m | ${bestSession.windComment}`,
-    icon: '/icons/icon-192.svg',
-    badge: '/icons/icon-192.svg',
+    title: `Demain ${session.startStr} · ${formatScore(session.globalScore)}/10 — ${qualifier(session.globalScore)}`,
+    body: parts.join(' · '),
+    icon: ICON,
+    badge: BADGE,
     tag: 'surf-daily',
+    ...(opts.imageUrl ? { image: opts.imageUrl } : {}),
     data: {
       url: '/',
     },
   };
 }
 
-type SurfSession = Parameters<typeof formatSurfNotification>[0];
-
-// Formater l'alerte tempête (tag distinct : ne remplace pas la notification surf du jour)
+// Alerte tempête (tag distinct : ne remplace pas la notification surf du jour)
 export function formatStormNotification(storm: StormDay): NotificationPayload {
   const coef = storm.maxCoef === null ? 'coef inconnu' : `coef ${storm.maxCoef}`;
   return {
-    title: `⚠️ ALERTE TEMPÊTE - ${storm.dateFormatted}`,
+    title: `⚠️ Alerte tempête · ${formatDateShortFr(storm.date)}`,
     body:
-      `Conditions dangereuses prévues ! ` +
-      `🌊 ${storm.waveMax.toFixed(1)}m | ` +
-      `💨 ${Math.round(storm.windMax)} km/h (rafales ${Math.round(storm.gustMax)}) | ` +
-      `🌙 ${coef}`,
-    icon: '/icons/icon-192.svg',
-    badge: '/icons/icon-192.svg',
+      `Mer ${decimal(storm.waveMax)} m · ` +
+      `vent ${Math.round(storm.windMax)} km/h, rafales ${Math.round(storm.gustMax)} · ` +
+      coef,
+    icon: ICON,
+    badge: BADGE,
     tag: 'storm-alert',
     requireInteraction: true,
     data: {
@@ -128,13 +154,19 @@ export function planNotifications({
   storm,
   bestSession,
   tidesReliable,
+  maxCoef,
+  imageUrl,
 }: {
   storm: StormDay | null;
-  bestSession: SurfSession | null;
+  bestSession: SessionScore | null;
   tidesReliable: boolean;
+  maxCoef: number | null;
+  imageUrl?: string;
 }): NotificationPayload[] {
   const notifications: NotificationPayload[] = [];
   if (storm) notifications.push(formatStormNotification(storm));
-  if (bestSession && tidesReliable) notifications.push(formatSurfNotification(bestSession));
+  if (bestSession && tidesReliable) {
+    notifications.push(formatSurfNotification(bestSession, { maxCoef, imageUrl }));
+  }
   return notifications;
 }

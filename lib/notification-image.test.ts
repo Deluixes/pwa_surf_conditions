@@ -3,6 +3,7 @@ import {
   buildNotificationImageUrl,
   parseNotificationImageParams,
   notificationImageBaseUrl,
+  imageDataFor,
   type NotificationImageData,
 } from './notification-image';
 
@@ -80,5 +81,26 @@ describe('notificationImageBaseUrl', () => {
   it('ignore les adresses de déploiement protégées', () => {
     expect(notificationImageBaseUrl({ VERCEL_URL: 'surf-abc.vercel.app' })).toBeNull();
     expect(notificationImageBaseUrl({})).toBeNull();
+  });
+});
+
+describe('imageDataFor', () => {
+  const session = {
+    globalScore: 8.2, waveAvg: 1.4, waveComment: 'Idéal', waveEnergy: 10, periodAvg: 11,
+    periodComment: '11s - Bonne période', windAvg: 8, windComment: 'Offshore 8km/h', sunComment: 'Éclaircies',
+    sessionType: 'montante', startStr: '08h25', endStr: '11h10',
+    windDirection: 90, windScore: 9.5, weatherCondition: 'partly_cloudy' as const, weatherHourly: [],
+  };
+  const day = { date: '2026-12-02', tides: DATA.tides, sunriseMin: 505, sunsetMin: 1040, maxCoef: 82 };
+
+  it('assemble les données de la session et du jour', () => {
+    expect(imageDataFor(session, day)).toEqual(DATA);
+  });
+
+  it("renonce à l'image s'il manque une donnée d'affichage", () => {
+    const { windDirection: _w, ...rest } = session;
+    void _w;
+    expect(imageDataFor(rest, day)).toBeNull();
+    expect(imageDataFor(session, { ...day, tides: [] })).toBeNull();
   });
 });

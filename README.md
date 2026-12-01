@@ -7,6 +7,8 @@ Application web progressive (PWA) affichant les prévisions de surf pour Capbret
 - Prévisions surf sur 3 jours (vagues, vent, marées)
 - Scoring intelligent des sessions de surf, pondéré selon les préférences de chacun
 - Notifications push quotidiennes, seulement si une session de demain atteint les critères de l'abonné (types de session, vagues min, vent max, score min)
+- Notifications avec une image de la session sur Android (score, créneau, vent, météo, courbe de marée)
+- Courbe de marée par jour, flèche de vent, météo heure par heure et coefficient du jour
 - Alerte tempête (mer totale ≥ 3 m, vent moyen ≥ 30 km/h ou rafales ≥ 60 km/h, et coefficient ≥ 90 le même jour, sur 3 jours ; si maree.info est illisible, coefficient inconnu : alerte sur la mer et le vent seuls)
 - Bandeau d’avertissement quand les horaires de marée sont indisponibles (sessions estimées, alertes surf suspendues)
 - Mode hors-ligne : la dernière prévision reçue reste affichée, avec sa date
@@ -57,6 +59,9 @@ CRON_SECRET=<chaîne_aléatoire_sécurisée>
 # Upstash Redis (créer sur https://upstash.com)
 UPSTASH_REDIS_REST_URL=<votre_url_upstash>
 UPSTASH_REDIS_REST_TOKEN=<votre_token_upstash>
+
+# Facultatif : domaine public de production, pour l'image des notifications
+APP_URL=<https://votre-domaine>
 ```
 
 ### Générer les clés VAPID
@@ -92,6 +97,8 @@ npm run build
    - `CRON_SECRET`
    - `UPSTASH_REDIS_REST_URL`
    - `UPSTASH_REDIS_REST_TOKEN`
+   - `APP_URL` (facultatif) : domaine public de production, d'où Android télécharge l'image des
+     notifications. Sans lui, le domaine de production fourni par Vercel est utilisé.
 4. Déployer
 
 ### 3. Vérifier le cron job

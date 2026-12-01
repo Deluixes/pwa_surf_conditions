@@ -1,12 +1,13 @@
 // Service Worker pour Surf Capbreton PWA
 
-const CACHE_NAME = 'surf-capbreton-v1';
+const CACHE_NAME = 'surf-capbreton-v2';
 const urlsToCache = [
   '/',
   '/settings',
   '/manifest.json',
-  '/icons/icon-192.svg',
-  '/icons/icon-512.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/badge-96.png',
 ];
 
 // Installation
@@ -66,8 +67,8 @@ self.addEventListener('push', (event) => {
   let data = {
     title: 'Surf Capbreton',
     body: 'Nouvelle notification',
-    icon: '/icons/icon-192.svg',
-    badge: '/icons/icon-192.svg',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/badge-96.png',
   };
 
   if (event.data) {
@@ -80,8 +81,10 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: data.body,
-    icon: data.icon || '/icons/icon-192.svg',
-    badge: data.badge || '/icons/icon-192.svg',
+    icon: data.icon || '/icons/icon-192.png',
+    badge: data.badge || '/icons/badge-96.png',
+    // Grande image (Android) ; absente : notification en texte seul
+    ...(data.image ? { image: data.image } : {}),
     tag: data.tag || 'surf-notification',
     requireInteraction: data.requireInteraction === true,
     vibrate: [200, 100, 200],
@@ -90,10 +93,6 @@ self.addEventListener('push', (event) => {
       {
         action: 'open',
         title: 'Voir les prévisions',
-      },
-      {
-        action: 'close',
-        title: 'Fermer',
       },
     ],
   };
@@ -128,10 +127,6 @@ self.addEventListener('pushsubscriptionchange', (event) => {
 // Click sur notification
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-
-  if (event.action === 'close') {
-    return;
-  }
 
   const urlToOpen = event.notification.data?.url || '/';
 
