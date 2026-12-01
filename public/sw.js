@@ -83,6 +83,7 @@ self.addEventListener('push', (event) => {
     icon: data.icon || '/icons/icon-192.svg',
     badge: data.badge || '/icons/icon-192.svg',
     tag: data.tag || 'surf-notification',
+    requireInteraction: data.requireInteraction === true,
     vibrate: [200, 100, 200],
     data: data.data || { url: '/' },
     actions: [

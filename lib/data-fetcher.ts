@@ -54,6 +54,7 @@ export interface TideEvent {
   height: number;
   type: 'high' | 'low';
   date: string;
+  coefficient?: number; // Coefficient réel lu sur maree.info (pleines mers seulement)
 }
 
 // Formater la date en français
@@ -249,48 +250,56 @@ export async function getTideData(days: number = 4): Promise<TideEvent[]> {
     const events: TideEvent[] = [];
     const today = new Date();
 
-    // Pattern pour trouver les blocs de marée par jour
-    const dayPattern = /<td>(<b>)?(\d{2}h\d{2})(<\/b>)?<br>(<b>)?(\d{2}h\d{2})(<\/b>)?<br>(<b>)?(\d{2}h\d{2})(<\/b>)?<br>(<b>)?(\d{2}h\d{2})(<\/b>)?<\/td>\s*<td>(<b>)?(\d[,\.]\d{2}m)(<\/b>)?<br>(<b>)?(\d[,\.]\d{2}m)(<\/b>)?<br>(<b>)?(\d[,\.]\d{2}m)(<\/b>)?<br>(<b>)?(\d[,\.]\d{2}m)(<\/b>)?<\/td>/g;
-
-    let match;
-    let dayOffset = 0;
-
-    while ((match = dayPattern.exec(html)) !== null && dayOffset < days) {
+    // Dates couvertes, indexées par numéro du jour dans le mois (la page affiche "Mar. 01")
+    const dateByDayNum: Record<number, string> = {};
+    for (let dayOffset = 0; dayOffset < days; dayOffset++) {
       const targetDate = new Date(today);
       targetDate.setDate(today.getDate() + dayOffset);
-      const dateStr = targetDate.toISOString().split('T')[0];
+      dateByDayNum[targetDate.getDate()] = targetDate.toISOString().split('T')[0];
+    }
 
-      // Extraire les 4 marées du jour
-      const times = [match[2], match[5], match[8], match[11]];
-      const heightsRaw = [match[14], match[17], match[20], match[23]];
+    // Une ligne <tr class="MJ ..."> par jour : en-tête (jour), heures, hauteurs, coefficients.
+    // Un jour peut avoir 3 marées au lieu de 4 : chaque ligne est lue pour elle-même,
+    // avec sa propre date, pour ne jamais décaler les jours suivants.
+    const rowPattern = /<tr class="MJ[^"]*"[^>]*>([\s\S]*?)<\/tr>/g;
+    const cellText = (cell: string) =>
+      cell.split('<br>').map((part) => part.replace(/<[^>]+>/g, '').trim());
 
-      let prevHour = -1;
-      let currentDate = new Date(targetDate);
+    let row;
+    while ((row = rowPattern.exec(html)) !== null) {
+      const dayNumMatch = row[1].match(/<th>[\s\S]*?<b>(\d{1,2})<\/b>[\s\S]*?<\/th>/);
+      if (!dayNumMatch) continue;
+      const dateStr = dateByDayNum[parseInt(dayNumMatch[1], 10)];
+      if (!dateStr) continue; // Jour hors de la période demandée
+
+      const cells = Array.from(row[1].matchAll(/<td>([\s\S]*?)<\/td>/g), (m) => m[1]);
+      if (cells.length < 2) continue;
+
+      const times = cellText(cells[0]);
+      const heightsRaw = cellText(cells[1]);
+      // Coefficients : un par pleine mer, vide pour les basses mers.
+      // Le coefficient est national (référence Brest) : il vaut aussi pour Capbreton.
+      const coefsRaw = cells[2] ? cellText(cells[2]) : [];
 
       times.forEach((timeStr, i) => {
-        const hour = parseInt(timeStr.substring(0, 2));
-        const minute = parseInt(timeStr.substring(3, 5));
-        const height = parseFloat(heightsRaw[i].replace(',', '.').replace('m', ''));
+        const timeMatch = timeStr.match(/^(\d{2})h(\d{2})$/);
+        const heightMatch = (heightsRaw[i] || '').match(/^(\d[,.]\d{2})m$/);
+        if (!timeMatch || !heightMatch) return;
 
-        // Détecter passage au jour suivant
-        if (hour < prevHour && prevHour >= 20) {
-          currentDate = new Date(targetDate);
-          currentDate.setDate(targetDate.getDate() + 1);
-        }
-        prevHour = hour;
+        const height = parseFloat(heightMatch[1].replace(',', '.'));
+        const coefMatch = (coefsRaw[i] || '').match(/^\d{2,3}$/);
 
-        const eventTime = new Date(currentDate);
-        eventTime.setHours(hour, minute, 0, 0);
+        const eventTime = new Date(`${dateStr}T00:00:00`);
+        eventTime.setHours(parseInt(timeMatch[1], 10), parseInt(timeMatch[2], 10), 0, 0);
 
         events.push({
           time: eventTime,
           height,
           type: height > 3.0 ? 'high' : 'low',
-          date: currentDate.toISOString().split('T')[0],
+          date: dateStr,
+          ...(coefMatch ? { coefficient: parseInt(coefMatch[0], 10) } : {}),
         });
       });
-
-      dayOffset++;
     }
 
     // Fallback si le scraping échoue

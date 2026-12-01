@@ -397,7 +397,7 @@ export function calculateAllSessionScores(
   const coefByDay: Record<string, number> = {};
   tideEvents.forEach((event) => {
     if (event.type === 'high') {
-      const coef = estimateTideCoefficient(event.height);
+      const coef = event.coefficient ?? estimateTideCoefficient(event.height);
       if (!coefByDay[event.date] || coef > coefByDay[event.date]) {
         coefByDay[event.date] = coef;
       }

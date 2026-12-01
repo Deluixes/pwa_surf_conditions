@@ -39,6 +39,7 @@ export interface NotificationPayload {
   icon?: string;
   badge?: string;
   tag?: string;
+  requireInteraction?: boolean;
   data?: Record<string, unknown>;
 }
 
@@ -122,6 +123,30 @@ export function formatSurfNotification(
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     tag: 'surf-daily',
+    data: {
+      url: '/',
+    },
+  };
+}
+
+// Formater l'alerte tempête (tag distinct : ne remplace pas la notification surf du jour)
+export function formatStormNotification(storm: {
+  dateFormatted: string;
+  waveMax: number;
+  windMax: number;
+  maxCoef: number;
+}): NotificationPayload {
+  return {
+    title: `⚠️ ALERTE TEMPÊTE - ${storm.dateFormatted}`,
+    body:
+      `Conditions dangereuses prévues ! ` +
+      `🌊 ${storm.waveMax.toFixed(1)}m | ` +
+      `💨 ${Math.round(storm.windMax)} km/h | ` +
+      `🌙 coef ${storm.maxCoef}`,
+    icon: '/icons/icon-192.svg',
+    badge: '/icons/icon-192.svg',
+    tag: 'storm-alert',
+    requireInteraction: true,
     data: {
       url: '/',
     },

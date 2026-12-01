@@ -9,8 +9,11 @@ import {
 import {
   sendPushNotification,
   formatSurfNotification,
+  formatStormNotification,
+  type NotificationPayload,
   type PushSubscription,
 } from '@/lib/notifications';
+import { detectStorm } from '@/lib/storm';
 
 // Protéger l'endpoint avec un secret
 const CRON_SECRET = process.env.CRON_SECRET;
@@ -50,8 +53,15 @@ export async function GET(request: NextRequest) {
     const tomorrowSessions = scores[tomorrowStr]?.sessions || [];
     const bestTomorrow = getBestSession(tomorrowSessions);
 
-    // Préparer la notification
-    const notification = formatSurfNotification(bestTomorrow);
+    // Alerte tempête : vagues, vent et coefficient au-dessus des seuils le même jour
+    const storm = detectStorm(waveData, windData, tideEvents);
+
+    // Notifications à envoyer : l'alerte tempête d'abord, puis le surf du jour
+    const notifications: NotificationPayload[] = [];
+    if (storm) {
+      notifications.push(formatStormNotification(storm));
+    }
+    notifications.push(formatSurfNotification(bestTomorrow));
 
     // Récupérer toutes les subscriptions
     const subscriptionKeys = await redis.smembers('push:subscriptions');
@@ -69,13 +79,16 @@ export async function GET(request: NextRequest) {
         continue;
       }
 
-      const result = await sendPushNotification(subscription, notification);
-      if (result.success) {
-        success++;
-      } else {
-        failed++;
-        if (result.expired) {
-          expiredKeys.push(key as string);
+      for (const notification of notifications) {
+        const result = await sendPushNotification(subscription, notification);
+        if (result.success) {
+          success++;
+        } else {
+          failed++;
+          if (result.expired) {
+            expiredKeys.push(key as string);
+            break; // Subscription morte : inutile d'envoyer la suite
+          }
         }
       }
     }
@@ -100,6 +113,14 @@ export async function GET(request: NextRequest) {
         ? {
             time: `${bestTomorrow.startStr}-${bestTomorrow.endStr}`,
             score: bestTomorrow.globalScore,
+          }
+        : null,
+      storm: storm
+        ? {
+            date: storm.date,
+            waveMax: storm.waveMax,
+            windMax: storm.windMax,
+            maxCoef: storm.maxCoef,
           }
         : null,
     });
