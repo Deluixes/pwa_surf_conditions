@@ -1,5 +1,13 @@
 import { tideChartGeometry, type TideChartInput } from '@/lib/ui/tide-curve';
 
+// Ancrage d'une annotation pour qu'elle reste dans le cadre (≈ 5 px par caractère en 9 px)
+function labelAnchor(x: number, label: string, width: number): 'start' | 'middle' | 'end' {
+  const half = (label.length * 5) / 2;
+  if (x - half < 2) return 'start';
+  if (x + half > width - 2) return 'end';
+  return 'middle';
+}
+
 // Courbe de marée du jour : la mer, BM/PM annotées, créneaux de session de la couleur
 // de leur score, nuit ombrée. Rien si les marées manquent (ancienne prévision).
 export default function TideChart(props: TideChartInput) {
@@ -20,8 +28,9 @@ export default function TideChart(props: TideChartInput) {
         ))}
         {g.bands.map((b, i) => (
           <g key={`b${i}`}>
-            <rect x={b.x} y={0} width={b.width} height={plotBottom} fill={b.color} opacity={0.16} />
-            <rect x={b.x} y={plotBottom - 4} width={b.width} height={4} fill={b.color} />
+            {/* 1 px de marge de chaque côté : deux créneaux voisins restent distincts */}
+            <rect x={b.x + 1} y={0} width={Math.max(0, b.width - 2)} height={plotBottom} fill={b.color} opacity={0.12} />
+            <rect x={b.x + 1} y={plotBottom - 4} width={Math.max(0, b.width - 2)} height={4} fill={b.color} />
             <text x={b.labelX} y={plotBottom * 0.55} textAnchor="middle" fill={b.color} fontSize="10" fontWeight="700">
               {b.label}
             </text>
@@ -38,7 +47,7 @@ export default function TideChart(props: TideChartInput) {
             <text
               x={m.x}
               y={m.above ? m.y - 7 : m.y - 6}
-              textAnchor={m.x < 40 ? 'start' : m.x > g.width - 40 ? 'end' : 'middle'}
+              textAnchor={labelAnchor(m.x, m.label, g.width)}
               fill="#a5f3fc"
               fontSize="9"
               fontWeight="600"

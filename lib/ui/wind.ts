@@ -11,3 +11,11 @@ const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
 export function windArrowChar(fromDeg: number): string {
   return ARROWS[Math.round(windArrowRotation(fromDeg) / 45) % 8];
 }
+
+// Point cardinal d'où vient le vent (8 secteurs), en français
+const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+
+export function windCardinal(fromDeg: number): string {
+  const dir = ((fromDeg % 360) + 360) % 360;
+  return CARDINALS[Math.round(dir / 45) % 8];
+}

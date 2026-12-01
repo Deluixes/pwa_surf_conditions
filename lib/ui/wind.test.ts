@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { windArrowRotation, windArrowChar } from './wind';
+import { windArrowRotation, windArrowChar, windCardinal } from './wind';
 
 describe('windArrowRotation', () => {
   it('pointe vers où va le vent, nord en haut', () => {
@@ -23,5 +23,15 @@ describe('windArrowChar', () => {
   it('gère les bornes', () => {
     expect(windArrowChar(359)).toBe('↓');
     expect(windArrowChar(-90)).toBe('→');
+  });
+});
+
+describe('windCardinal', () => {
+  it("donne le point cardinal d'où vient le vent, en français", () => {
+    expect(windCardinal(90)).toBe('E');
+    expect(windCardinal(270)).toBe('O');
+    expect(windCardinal(225)).toBe('SO');
+    expect(windCardinal(359)).toBe('N');
+    expect(windCardinal(-45)).toBe('NO');
   });
 });

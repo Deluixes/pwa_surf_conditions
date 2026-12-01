@@ -49,3 +49,8 @@ export function waveSubline(
   if (s.waveEnergy == null) return { text: 'houle', alert: false };
   return { text: `houle · ${formatScore(s.waveEnergy)} kW/m`, alert: false };
 }
+
+// « 10.1s - Bonne période » -> « bonne période » (la valeur est déjà affichée à côté)
+export function periodLabel(comment: string): string {
+  return comment.replace(/^[\d.]+s - /, '').toLowerCase();
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { scoreTone, formatScore, formatMinutes, bestSessionIndex, waveSubline, TONE_COLORS } from './format';
+import { scoreTone, formatScore, formatMinutes, bestSessionIndex, waveSubline, periodLabel, TONE_COLORS } from './format';
 import type { SessionScore } from '../scoring';
 
 describe('scoreTone', () => {
@@ -54,5 +54,12 @@ describe('waveSubline', () => {
   it("se contente de « houle » sans énergie (ancienne prévision)", () => {
     const old = { waveComment: 'Idéal' } as Pick<SessionScore, 'waveComment' | 'waveEnergy'>;
     expect(waveSubline(old)).toEqual({ text: 'houle', alert: false });
+  });
+});
+
+describe('periodLabel', () => {
+  it('retire la valeur répétée en tête du commentaire', () => {
+    expect(periodLabel('10.1s - Bonne période')).toBe('bonne période');
+    expect(periodLabel('Période trop courte')).toBe('période trop courte');
   });
 });

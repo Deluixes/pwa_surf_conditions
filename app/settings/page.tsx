@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { BackIcon } from '@/components/icons';
 import { usePreferences } from '@/hooks/usePreferences';
 import { SESSION_TYPES } from '@/lib/config';
 import { toNotificationPrefs } from '@/lib/preferences';
@@ -58,7 +59,7 @@ export default function SettingsPage() {
   if (!loaded) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-surf-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-2 border-ocean-accent border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -66,25 +67,14 @@ export default function SettingsPage() {
   return (
     <main className="min-h-screen pb-10">
       {/* Header */}
-      <header className="sticky top-0 z-10 bg-surf-900/95 backdrop-blur-sm border-b border-white/10">
+      <header className="sticky top-0 z-10 bg-ocean-950/80 backdrop-blur-md border-b border-white/10">
         <div className="px-4 py-3 flex items-center gap-3">
           <Link
             href="/"
+            aria-label="Retour"
             className="p-2 -ml-2 rounded-lg hover:bg-white/10 transition-colors"
           >
-            <svg
-              className="w-6 h-6 text-white"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 19l-7-7 7-7"
-              />
-            </svg>
+            <BackIcon className="w-6 h-6 text-white" />
           </Link>
           <h1 className="text-xl font-bold text-white">Paramètres</h1>
         </div>
@@ -92,9 +82,8 @@ export default function SettingsPage() {
 
       <div className="px-4 py-4 space-y-6">
         {/* Notifications */}
-        <section className="bg-white/5 rounded-xl p-4">
-          <h2 className="text-white font-semibold mb-4 flex items-center gap-2">
-            <span>🔔</span> Notifications
+        <section className="glass p-4">
+          <h2 className="text-white font-semibold mb-4">Notifications
           </h2>
 
           <div className="space-y-4">
@@ -109,7 +98,7 @@ export default function SettingsPage() {
                     })
                   }
                   className={`w-12 h-6 rounded-full transition-colors ${
-                    preferences.notificationsEnabled ? 'bg-green-500' : 'bg-white/20'
+                    preferences.notificationsEnabled ? 'bg-ocean-accent' : 'bg-white/20'
                   }`}
                 >
                   <div
@@ -123,7 +112,7 @@ export default function SettingsPage() {
               ) : (
                 <button
                   onClick={requestNotificationPermission}
-                  className="px-3 py-1 bg-surf-600 hover:bg-surf-500 rounded-lg text-sm text-white transition-colors"
+                  className="px-3 py-1 bg-ocean-700 hover:bg-ocean-accent/80 rounded-lg text-sm text-white transition-colors"
                 >
                   Autoriser
                 </button>
@@ -131,12 +120,12 @@ export default function SettingsPage() {
             </div>
 
             {notifPermission === 'denied' && (
-              <p className="text-red-400 text-sm">
+              <p className="text-[#fca5a5] text-sm">
                 Notifications bloquées. Activez-les dans les paramètres de votre navigateur.
               </p>
             )}
 
-            {pushError && <p className="text-red-400 text-sm">{pushError}</p>}
+            {pushError && <p className="text-[#fca5a5] text-sm">{pushError}</p>}
 
             {/* Score minimum */}
             <div>
@@ -153,16 +142,15 @@ export default function SettingsPage() {
                 onChange={(e) =>
                   setPreferences({ minScore: parseInt(e.target.value) })
                 }
-                className="w-full accent-surf-500"
+                className="w-full accent-ocean-accent"
               />
             </div>
           </div>
         </section>
 
         {/* Sessions préférées */}
-        <section className="bg-white/5 rounded-xl p-4">
-          <h2 className="text-white font-semibold mb-4 flex items-center gap-2">
-            <span>🏄</span> Sessions préférées
+        <section className="glass p-4">
+          <h2 className="text-white font-semibold mb-4">Sessions préférées
           </h2>
 
           <div className="space-y-3">
@@ -172,14 +160,14 @@ export default function SettingsPage() {
                 onClick={() => toggleSession(type)}
                 className={`w-full flex justify-between items-center p-3 rounded-lg transition-colors ${
                   preferences.preferredSessions.includes(type)
-                    ? 'bg-surf-600/50 border border-surf-500/50'
+                    ? 'bg-ocean-accent/15 border border-ocean-accent/40'
                     : 'bg-white/5 border border-transparent'
                 }`}
               >
                 <span className="text-white capitalize">{type}</span>
                 {preferences.preferredSessions.includes(type) && (
                   <svg
-                    className="w-5 h-5 text-green-400"
+                    className="w-5 h-5 text-ocean-soft"
                     fill="currentColor"
                     viewBox="0 0 20 20"
                   >
@@ -196,9 +184,8 @@ export default function SettingsPage() {
         </section>
 
         {/* Conditions */}
-        <section className="bg-white/5 rounded-xl p-4">
-          <h2 className="text-white font-semibold mb-4 flex items-center gap-2">
-            <span>🌊</span> Conditions
+        <section className="glass p-4">
+          <h2 className="text-white font-semibold mb-4">Conditions
           </h2>
           <p className="text-white/50 text-sm mb-4">
             Avec les sessions préférées, ces conditions choisissent la meilleure
@@ -221,7 +208,7 @@ export default function SettingsPage() {
                 onChange={(e) =>
                   setPreferences({ minWaveHeight: parseFloat(e.target.value) })
                 }
-                className="w-full accent-surf-500"
+                className="w-full accent-ocean-accent"
               />
             </div>
 
@@ -240,16 +227,15 @@ export default function SettingsPage() {
                 onChange={(e) =>
                   setPreferences({ maxWindSpeed: parseInt(e.target.value) })
                 }
-                className="w-full accent-surf-500"
+                className="w-full accent-ocean-accent"
               />
             </div>
           </div>
         </section>
 
         {/* Coefficients de scoring */}
-        <section className="bg-white/5 rounded-xl p-4">
-          <h2 className="text-white font-semibold mb-4 flex items-center gap-2">
-            <span>⚖️</span> Coefficients de scoring
+        <section className="glass p-4">
+          <h2 className="text-white font-semibold mb-4">Coefficients de scoring
           </h2>
           <p className="text-white/50 text-sm mb-4">
             Personnalisez l&apos;importance de chaque critère dans le calcul du score.
@@ -259,7 +245,7 @@ export default function SettingsPage() {
             {/* Vagues */}
             <div>
               <div className="flex justify-between items-center mb-2">
-                <span className="text-white/80">🌊 Vagues</span>
+                <span className="text-white/80">Vagues</span>
                 <span className="text-white font-medium">{preferences.weights.waves}%</span>
               </div>
               <input
@@ -273,14 +259,14 @@ export default function SettingsPage() {
                     weights: { ...preferences.weights, waves: parseInt(e.target.value) },
                   })
                 }
-                className="w-full accent-surf-500"
+                className="w-full accent-ocean-accent"
               />
             </div>
 
             {/* Période */}
             <div>
               <div className="flex justify-between items-center mb-2">
-                <span className="text-white/80">📊 Période</span>
+                <span className="text-white/80">Période</span>
                 <span className="text-white font-medium">{preferences.weights.period}%</span>
               </div>
               <input
@@ -294,14 +280,14 @@ export default function SettingsPage() {
                     weights: { ...preferences.weights, period: parseInt(e.target.value) },
                   })
                 }
-                className="w-full accent-surf-500"
+                className="w-full accent-ocean-accent"
               />
             </div>
 
             {/* Vent */}
             <div>
               <div className="flex justify-between items-center mb-2">
-                <span className="text-white/80">💨 Vent</span>
+                <span className="text-white/80">Vent</span>
                 <span className="text-white font-medium">{preferences.weights.wind}%</span>
               </div>
               <input
@@ -315,14 +301,14 @@ export default function SettingsPage() {
                     weights: { ...preferences.weights, wind: parseInt(e.target.value) },
                   })
                 }
-                className="w-full accent-surf-500"
+                className="w-full accent-ocean-accent"
               />
             </div>
 
             {/* Météo */}
             <div>
               <div className="flex justify-between items-center mb-2">
-                <span className="text-white/80">☀️ Météo</span>
+                <span className="text-white/80">Météo</span>
                 <span className="text-white font-medium">{preferences.weights.sun}%</span>
               </div>
               <input
@@ -336,14 +322,14 @@ export default function SettingsPage() {
                     weights: { ...preferences.weights, sun: parseInt(e.target.value) },
                   })
                 }
-                className="w-full accent-surf-500"
+                className="w-full accent-ocean-accent"
               />
             </div>
 
             {/* Coefficient marée */}
             <div>
               <div className="flex justify-between items-center mb-2">
-                <span className="text-white/80">🌙 Coef. marée</span>
+                <span className="text-white/80">Coef. marée</span>
                 <span className="text-white font-medium">{preferences.weights.coef}%</span>
               </div>
               <input
@@ -357,7 +343,7 @@ export default function SettingsPage() {
                     weights: { ...preferences.weights, coef: parseInt(e.target.value) },
                   })
                 }
-                className="w-full accent-surf-500"
+                className="w-full accent-ocean-accent"
               />
             </div>
 
@@ -373,8 +359,8 @@ export default function SettingsPage() {
                       preferences.weights.sun +
                       preferences.weights.coef ===
                     100
-                      ? 'text-green-400'
-                      : 'text-yellow-400'
+                      ? 'text-score-good'
+                      : 'text-score-mid'
                   }`}
                 >
                   {preferences.weights.waves +
@@ -395,7 +381,7 @@ export default function SettingsPage() {
         {/* Réinitialiser */}
         <button
           onClick={resetPreferences}
-          className="w-full py-3 text-red-400 hover:text-red-300 text-sm transition-colors"
+          className="w-full py-3 text-[#fca5a5] hover:text-red-300 text-sm transition-colors"
         >
           Réinitialiser les paramètres
         </button>
